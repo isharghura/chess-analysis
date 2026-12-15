@@ -1,0 +1,261 @@
+import type { AnalysisRecord, GameRecord, TimeClass } from '../db/db'
+import type { MoveClass } from '../analysis/types'
+import { parseClocks, sanTokens } from '../import/pgn'
+
+export interface Wdl {
+  win: number
+  draw: number
+  loss: number
+}
+
+export const emptyWdl = (): Wdl => ({ win: 0, draw: 0, loss: 0 })
+export const total = (w: Wdl) => w.win + w.draw + w.loss
+/** Score in percent: wins + half the draws. */
+export const score = (w: Wdl) => (total(w) ? ((w.win + w.draw / 2) / total(w)) * 100 : 0)
+
+function add(w: Wdl, g: GameRecord) {
+  if (g.userResult) w[g.userResult]++
+}
+
+export const userRating = (g: GameRecord) => (g.userColor === 'white' ? g.white.rating : g.black.rating)
+export const oppRating = (g: GameRecord) => (g.userColor === 'white' ? g.black.rating : g.white.rating)
+
+/** The user's accuracy for a game: our own review if present, else the platform's. */
+export function userAccuracy(g: GameRecord, a?: AnalysisRecord): number | undefined {
+  if (!g.userColor) return undefined
+  const ours = a?.summary.accuracy[g.userColor]
+  if (ours !== null && ours !== undefined) return ours
+  return g.platformAccuracy?.[g.userColor]
+}
+
+/** "Sicilian Defense: Najdorf Variation" → "Sicilian Defense". */
+export const openingFamily = (name?: string) => (name ? name.split(':')[0].trim() : 'Unknown')
+
+export interface OpeningRow {
+  name: string
+  color: 'white' | 'black'
+  games: number
+  wdl: Wdl
+  accuracy?: number
+  lastPlayed: number
+  variations: Map<string, { games: number; wdl: Wdl }>
+}
+
+export function openingStats(games: GameRecord[], analyses: Map<string, AnalysisRecord>): OpeningRow[] {
+  const rows = new Map<string, OpeningRow & { accSum: number; accN: number }>()
+  for (const g of games) {
+    if (!g.userColor || !g.userResult) continue
+    const family = openingFamily(g.opening)
+    const key = `${g.userColor}|${family}`
+    let row = rows.get(key)
+    if (!row) {
+      row = { name: family, color: g.userColor, games: 0, wdl: emptyWdl(), lastPlayed: 0, variations: new Map(), accSum: 0, accN: 0 }
+      rows.set(key, row)
+    }
+    row.games++
+    add(row.wdl, g)
+    row.lastPlayed = Math.max(row.lastPlayed, g.date)
+    const acc = userAccuracy(g, analyses.get(g.id))
+    if (acc !== undefined) {
+      row.accSum += acc
+      row.accN++
+    }
+    const vName = g.opening ?? 'Unknown'
+    const v = row.variations.get(vName) ?? { games: 0, wdl: emptyWdl() }
+    v.games++
+    add(v.wdl, g)
+    row.variations.set(vName, v)
+  }
+  return [...rows.values()]
+    .map((r) => ({ ...r, accuracy: r.accN ? r.accSum / r.accN : undefined }))
+    .sort((a, b) => b.games - a.games)
+}
+
+export interface TreeNode {
+  san: string
+  games: number
+  wdl: Wdl
+  children: Map<string, TreeNode>
+}
+
+/** Tree of the moves played in the user's games as `color`, `depth` plies deep. */
+export function repertoireTree(games: GameRecord[], color: 'white' | 'black', depth = 12, filter?: (g: GameRecord) => boolean): TreeNode {
+  const root: TreeNode = { san: '', games: 0, wdl: emptyWdl(), children: new Map() }
+  for (const g of games) {
+    if (g.userColor !== color || !g.userResult || (filter && !filter(g))) continue
+    if (g.pgn.includes('[SetUp "1"]')) continue
+    let node = root
+    node.games++
+    add(node.wdl, g)
+    for (const san of sanTokens(g.pgn).slice(0, depth)) {
+      let child = node.children.get(san)
+      if (!child) {
+        child = { san, games: 0, wdl: emptyWdl(), children: new Map() }
+        node.children.set(san, child)
+      }
+      child.games++
+      add(child.wdl, g)
+      node = child
+    }
+  }
+  return root
+}
+
+export interface Overview {
+  all: Wdl
+  byColor: Record<'white' | 'black', Wdl>
+  byTimeClass: Partial<Record<TimeClass, Wdl>>
+  terminations: { wins: Map<string, number>; losses: Map<string, number> }
+  byHour: Wdl[]
+  byWeekday: Wdl[]
+  byOppDiff: { label: string; wdl: Wdl }[]
+  byLength: { label: string; wdl: Wdl }[]
+  streak: { best: number; current: number }
+}
+
+const DIFF_BUCKETS = [
+  { label: '< −200', min: -Infinity, max: -200 },
+  { label: '−200 to −50', min: -200, max: -50 },
+  { label: '±50', min: -50, max: 50 },
+  { label: '+50 to +200', min: 50, max: 200 },
+  { label: '> +200', min: 200, max: Infinity },
+]
+const LENGTH_BUCKETS = [
+  { label: '≤ 20 moves', max: 20 },
+  { label: '21–40', max: 40 },
+  { label: '41–60', max: 60 },
+  { label: '> 60', max: Infinity },
+]
+
+export function overview(games: GameRecord[]): Overview {
+  const o: Overview = {
+    all: emptyWdl(),
+    byColor: { white: emptyWdl(), black: emptyWdl() },
+    byTimeClass: {},
+    terminations: { wins: new Map(), losses: new Map() },
+    byHour: Array.from({ length: 24 }, emptyWdl),
+    byWeekday: Array.from({ length: 7 }, emptyWdl),
+    byOppDiff: DIFF_BUCKETS.map((b) => ({ label: b.label, wdl: emptyWdl() })),
+    byLength: LENGTH_BUCKETS.map((b) => ({ label: b.label, wdl: emptyWdl() })),
+    streak: { best: 0, current: 0 },
+  }
+  const chronological = [...games].sort((a, b) => a.date - b.date)
+  let run = 0
+  for (const g of chronological) {
+    if (!g.userColor || !g.userResult) continue
+    add(o.all, g)
+    add(o.byColor[g.userColor], g)
+    add((o.byTimeClass[g.timeClass] ??= emptyWdl()), g)
+    const d = new Date(g.date)
+    add(o.byHour[d.getHours()], g)
+    add(o.byWeekday[d.getDay()], g)
+    if (g.termination && g.userResult !== 'draw') {
+      const m = g.userResult === 'win' ? o.terminations.wins : o.terminations.losses
+      m.set(g.termination, (m.get(g.termination) ?? 0) + 1)
+    }
+    const ur = userRating(g)
+    const or = oppRating(g)
+    if (ur && or) {
+      const diff = or - ur
+      const b = DIFF_BUCKETS.findIndex((x) => diff >= x.min && diff < x.max)
+      if (b >= 0) add(o.byOppDiff[b].wdl, g)
+    }
+    const moves = Math.ceil(g.plies / 2)
+    add(o.byLength[LENGTH_BUCKETS.findIndex((x) => moves <= x.max)].wdl, g)
+    run = g.userResult === 'win' ? run + 1 : 0
+    o.streak.best = Math.max(o.streak.best, run)
+  }
+  o.streak.current = run
+  return o
+}
+
+/** Rating after each game for one time class. */
+export function ratingHistory(games: GameRecord[], timeClass: TimeClass) {
+  return games
+    .filter((g) => g.timeClass === timeClass && g.rated !== false && userRating(g))
+    .sort((a, b) => a.date - b.date)
+    .map((g) => ({ date: g.date, rating: userRating(g)! }))
+}
+
+export interface MistakeProfile {
+  analysed: number
+  perGame: Record<'inaccuracy' | 'mistake' | 'miss' | 'blunder', number>
+  byPhase: { phase: string; blunders: number; mistakes: number; moves: number }[]
+  lowClockBlunders: number
+  accuracyTrend: { date: number; accuracy: number }[]
+}
+
+const pieceCount = (fen: string) => fen.split(' ')[0].replace(/[^nbrqNBRQ]/g, '').length
+
+/** Mistakes by game phase and clock, from games we've reviewed. */
+export function mistakeProfile(games: GameRecord[], analyses: Map<string, AnalysisRecord>): MistakeProfile {
+  const perGame = { inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 }
+  const phases = { Opening: { b: 0, m: 0, n: 0 }, Middlegame: { b: 0, m: 0, n: 0 }, Endgame: { b: 0, m: 0, n: 0 } }
+  let analysed = 0
+  let lowClockBlunders = 0
+  const trend: { date: number; accuracy: number }[] = []
+  for (const g of games) {
+    const acc = userAccuracy(g, analyses.get(g.id))
+    if (acc !== undefined) trend.push({ date: g.date, accuracy: acc })
+    const a = analyses.get(g.id)
+    if (!a || !g.userColor) continue
+    analysed++
+    const me = g.userColor === 'white' ? 'w' : 'b'
+    const clocks = parseClocks(g.pgn)
+    for (const m of a.moves) {
+      if (m.color !== me) continue
+      const phase = m.ply <= 24 ? 'Opening' : pieceCount(m.fenBefore) <= 6 ? 'Endgame' : 'Middlegame'
+      const p = phases[phase]
+      p.n++
+      const cls: MoveClass = m.cls
+      if (cls in perGame) perGame[cls as keyof typeof perGame]++
+      if (cls === 'blunder') {
+        p.b++
+        const clock = clocks[m.ply - 1]
+        if (clock !== undefined && clock < 30) lowClockBlunders++
+      }
+      if (cls === 'mistake' || cls === 'miss') p.m++
+    }
+  }
+  const div = Math.max(1, analysed)
+  return {
+    analysed,
+    perGame: {
+      inaccuracy: perGame.inaccuracy / div,
+      mistake: perGame.mistake / div,
+      miss: perGame.miss / div,
+      blunder: perGame.blunder / div,
+    },
+    byPhase: Object.entries(phases).map(([phase, p]) => ({ phase, blunders: p.b, mistakes: p.m, moves: p.n })),
+    lowClockBlunders,
+    accuracyTrend: trend.sort((a, b) => a.date - b.date),
+  }
+}
+
+/** Average seconds spent per move in each phase, from clock comments. */
+export function timeUsage(games: GameRecord[]) {
+  const buckets = [
+    { label: 'Moves 1–10', sum: 0, n: 0 },
+    { label: '11–25', sum: 0, n: 0 },
+    { label: '26–40', sum: 0, n: 0 },
+    { label: '41+', sum: 0, n: 0 },
+  ]
+  let timeouts = 0
+  for (const g of games) {
+    if (!g.userColor) continue
+    if (g.userResult === 'loss' && g.termination === 'time') timeouts++
+    const clocks = parseClocks(g.pgn)
+    if (clocks.length < 4 || g.timeClass === 'daily') continue
+    const inc = Number(g.timeControl?.split('+')[1]) || 0
+    const first = g.userColor === 'white' ? 0 : 1
+    for (let i = first + 2; i < clocks.length; i += 2) {
+      const spent = clocks[i - 2] - clocks[i] + inc
+      if (spent < 0 || spent > 600) continue
+      const move = Math.floor(i / 2) + 1
+      const b = move <= 10 ? 0 : move <= 25 ? 1 : move <= 40 ? 2 : 3
+      buckets[b].sum += spent
+      buckets[b].n++
+    }
+  }
+  return { perMove: buckets.map((b) => ({ label: b.label, seconds: b.n ? b.sum / b.n : 0, n: b.n })), timeouts }
+}
