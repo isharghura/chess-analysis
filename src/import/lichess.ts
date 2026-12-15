@@ -2,6 +2,7 @@ import { db, type GameRecord, type TimeClass } from '../db/db'
 import { loadBook } from '../openings/book'
 import { openingFromSans, sanTokens } from './pgn'
 import type { ImportProgress } from './types'
+import { gameKey, ownerKey } from './owner'
 
 interface LichessPlayer {
   user?: { name: string; id: string }
@@ -47,7 +48,7 @@ const TERMINATION: Record<string, string> = {
 
 const name = (p: LichessPlayer) => p.user?.name ?? (p.aiLevel ? `Stockfish level ${p.aiLevel}` : 'Anonymous')
 
-export function convertLichessGame(g: LichessGame, username: string): GameRecord | null {
+export function convertLichessGame(g: LichessGame, username: string, friend = false): GameRecord | null {
   if (g.variant !== 'standard' || !g.pgn || !g.moves) return null
   if (g.status === 'aborted' || g.status === 'noStart') return null
   const user = username.toLowerCase()
@@ -61,9 +62,9 @@ export function convertLichessGame(g: LichessGame, username: string): GameRecord
   const wa = g.players.white.analysis?.accuracy
   const ba = g.players.black.analysis?.accuracy
   return {
-    id: `lichess:${g.id}`,
+    id: gameKey('lichess', g.id, ownerKey('lichess', user, friend)),
     platform: 'lichess',
-    owner: `lichess:${user}`,
+    owner: ownerKey('lichess', user, friend),
     url: `https://lichess.org/${g.id}`,
     white: { name: name(g.players.white), rating: g.players.white.rating },
     black: { name: name(g.players.black), rating: g.players.black.rating },
@@ -86,11 +87,11 @@ export function convertLichessGame(g: LichessGame, username: string): GameRecord
 /** Import (or incrementally sync) a lichess player's games via the streaming NDJSON export. */
 export async function importLichess(
   username: string,
-  opts: { maxGames?: number; token?: string; signal?: AbortSignal; onProgress?: (p: ImportProgress) => void } = {},
+  opts: { maxGames?: number; token?: string; friend?: boolean; signal?: AbortSignal; onProgress?: (p: ImportProgress) => void } = {},
 ): Promise<number> {
   await loadBook()
   const user = username.trim().toLowerCase()
-  const owner = `lichess:${user}`
+  const owner = ownerKey('lichess', user, opts.friend)
   const auth: Record<string, string> = opts.token ? { Authorization: `Bearer ${opts.token}` } : {}
   const state = await db.sync.get(owner)
   const params = new URLSearchParams({
@@ -142,7 +143,7 @@ export async function importLichess(
       if (!line.trim()) continue
       const g = JSON.parse(line) as LichessGame
       newest = Math.max(newest, g.lastMoveAt || g.createdAt)
-      const rec = convertLichessGame(g, user)
+      const rec = convertLichessGame(g, user, opts.friend)
       if (rec) batch.push(rec)
     }
     if (batch.length >= 50) await flush()
@@ -150,7 +151,7 @@ export async function importLichess(
   if (buffer.trim()) {
     const g = JSON.parse(buffer) as LichessGame
     newest = Math.max(newest, g.lastMoveAt || g.createdAt)
-    const rec = convertLichessGame(g, user)
+    const rec = convertLichessGame(g, user, opts.friend)
     if (rec) batch.push(rec)
   }
   await flush()

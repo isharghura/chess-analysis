@@ -15,3 +15,14 @@ export function formatDate(ms: number): string {
 
 export const pct = (x: number | null | undefined, digits = 1) =>
   x === null || x === undefined ? '–' : `${x.toFixed(digits)}`
+
+/** Axis date labels: days for short spans, months for long ones. */
+export const dateTick = (from: number, to: number) => (d: number) =>
+  new Date(d).toLocaleDateString(
+    undefined,
+    to - from < 2 * 86400_000
+      ? { hour: 'numeric', minute: '2-digit' }
+      : to - from < 90 * 86400_000
+        ? { month: 'short', day: 'numeric' }
+        : { month: 'short', year: '2-digit' },
+  )

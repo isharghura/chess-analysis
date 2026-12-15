@@ -6,6 +6,7 @@ import { useImport } from '../import/importStore'
 import { gameFromPgn } from '../import/pgn'
 import { loadBook } from '../openings/book'
 import { useSettings, type Account } from '../settings'
+import { isFriendGame } from '../import/owner'
 import { GameRow } from '../components/GameRow'
 
 export default function Home() {
@@ -16,7 +17,7 @@ export default function Home() {
   const [username, setUsername] = useState('')
   const [pgn, setPgn] = useState('')
   const [pgnError, setPgnError] = useState<string | null>(null)
-  const recent = useLiveQuery(() => db.games.orderBy('date').reverse().limit(8).toArray(), [])
+  const recent = useLiveQuery(() => db.games.orderBy('date').reverse().filter((g) => !isFriendGame(g)).limit(8).toArray(), [])
 
   const doImport = async (e: React.FormEvent) => {
     e.preventDefault()

@@ -2,6 +2,7 @@ import { db, type GameRecord } from '../db/db'
 import { loadBook } from '../openings/book'
 import { openingFromSans, pgnHeaders, sanTokens } from './pgn'
 import type { ImportProgress } from './types'
+import { gameKey, ownerKey } from './owner'
 
 const API = 'https://api.chess.com/pub'
 const PROXY = '/api/chesscom'
@@ -76,7 +77,7 @@ function termination(g: ChesscomGame): string {
   return map[loser] ?? loser
 }
 
-export function convertChesscomGame(g: ChesscomGame, username: string): GameRecord | null {
+export function convertChesscomGame(g: ChesscomGame, username: string, friend = false): GameRecord | null {
   if (g.rules !== 'chess' || !g.pgn) return null
   const user = username.toLowerCase()
   const userColor = g.white.username.toLowerCase() === user ? 'white' : g.black.username.toLowerCase() === user ? 'black' : undefined
@@ -94,9 +95,9 @@ export function convertChesscomGame(g: ChesscomGame, username: string): GameReco
   const sans = sanTokens(g.pgn)
   const opening = openingFromSans(sans, headers.FEN)
   return {
-    id: `chesscom:${g.url.split('/').pop()}`,
+    id: gameKey('chesscom', g.url.split('/').pop()!, ownerKey('chesscom', user, friend)),
     platform: 'chesscom',
-    owner: `chesscom:${user}`,
+    owner: ownerKey('chesscom', user, friend),
     url: g.url,
     white: { name: g.white.username, rating: g.white.rating },
     black: { name: g.black.username, rating: g.black.rating },
@@ -119,11 +120,11 @@ export function convertChesscomGame(g: ChesscomGame, username: string): GameReco
 /** Import (or incrementally sync) a chess.com player's games. */
 export async function importChesscom(
   username: string,
-  opts: { maxGames?: number; signal?: AbortSignal; onProgress?: (p: ImportProgress) => void } = {},
+  opts: { maxGames?: number; friend?: boolean; signal?: AbortSignal; onProgress?: (p: ImportProgress) => void } = {},
 ): Promise<number> {
   await loadBook()
   const user = username.trim().toLowerCase()
-  const owner = `chesscom:${user}`
+  const owner = ownerKey('chesscom', user, opts.friend)
   const state = await db.sync.get(owner)
   const done = new Set(state?.doneArchives ?? [])
   const { archives } = await getJson<{ archives: string[] }>(`${API}/player/${encodeURIComponent(user)}/games/archives`, opts.signal)
@@ -136,7 +137,7 @@ export async function importChesscom(
     opts.onProgress?.({ phase: `Fetching ${url.split('/').slice(-2).join('-')}`, games: imported, step: i + 1, steps: todo.length })
     const { games } = await getJson<{ games: ChesscomGame[] }>(url, opts.signal)
     const records = games
-      .map((g) => convertChesscomGame(g, user))
+      .map((g) => convertChesscomGame(g, user, opts.friend))
       .filter((g): g is GameRecord => g !== null)
       .sort((a, b) => b.date - a.date)
       .slice(0, max - imported)

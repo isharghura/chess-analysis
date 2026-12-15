@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GameRow } from '../components/GameRow'
+import { isFriendGame } from '../import/owner'
 import { db, type TimeClass } from '../db/db'
 
 const PAGE = 50
@@ -18,6 +19,7 @@ export default function Games() {
     const q = query.trim().toLowerCase()
     return (games ?? []).filter(
       (g) =>
+        !isFriendGame(g) &&
         (timeClass === 'all' || g.timeClass === timeClass) &&
         (result === 'all' || g.userResult === result) &&
         (!q ||
