@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { buildReview, parseGame } from '../analysis/reviewGame'
+import { db } from '../db/db'
+import { gameFromPgn } from '../import/pgn'
+import { loadBook } from '../openings/book'
+import { decodeShare } from '../share/share'
+
+/** Opens a shared review link (`/s#<data>`): saves the game locally, then shows its review. */
+export default function Shared() {
+  const { hash } = useLocation()
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const shared = await decodeShare(hash)
+      await loadBook()
+      const game = gameFromPgn(shared.pgn)
+      await db.games.put(game)
+      if (shared.positions) {
+        const parsed = parseGame(game.pgn)
+        if (parsed.fens.length === shared.positions.length) {
+          await db.analyses.put({
+            gameId: game.id,
+            engine: 'shared',
+            depth: shared.depth ?? 0,
+            createdAt: Date.now(),
+            positions: shared.positions,
+            ...buildReview(parsed, shared.positions),
+          })
+        }
+      }
+      if (cancelled) return
+      const q = new URLSearchParams()
+      if (shared.ply) q.set('ply', String(shared.ply))
+      if (shared.orientation === 'black') q.set('o', 'b')
+      const qs = q.toString()
+      navigate(`/review/${encodeURIComponent(game.id)}${qs ? `?${qs}` : ''}`, { replace: true })
+    })().catch((e: Error) => !cancelled && setError(e.message))
+    return () => {
+      cancelled = true
+    }
+  }, [hash, navigate])
+
+  return (
+    <div className="mx-auto max-w-md p-10 text-center">
+      {error ? (
+        <div className="space-y-3">
+          <div className="text-red-500">{error}</div>
+          <Link className="text-[#81b64c] underline" to="/">
+            Go to OpenReview
+          </Link>
+        </div>
+      ) : (
+        <div className="text-stone-500">Opening shared game…</div>
+      )}
+    </div>
+  )
+}
