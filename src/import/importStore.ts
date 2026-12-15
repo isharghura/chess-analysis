@@ -1,0 +1,56 @@
+import { create } from 'zustand'
+import { useSettings, type Account } from '../settings'
+import { importChesscom } from './chesscom'
+import { importLichess } from './lichess'
+import type { ImportProgress } from './types'
+
+interface ImportState {
+  running: Account | null
+  progress: ImportProgress | null
+  error: string | null
+  lastResult: { account: Account; count: number } | null
+  controller: AbortController | null
+  start: (a: Account) => Promise<number | null>
+  cancel: () => void
+}
+
+export const useImport = create<ImportState>((set, get) => ({
+  running: null,
+  progress: null,
+  error: null,
+  lastResult: null,
+  controller: null,
+  async start(account) {
+    get().controller?.abort()
+    const controller = new AbortController()
+    set({ running: account, progress: { phase: 'Starting…', games: 0 }, error: null, controller })
+    const opts = {
+      maxGames: useSettings.getState().importLimit || undefined,
+      token: useSettings.getState().lichessToken || undefined,
+      signal: controller.signal,
+      onProgress: (p: ImportProgress) => set({ progress: p }),
+    }
+    try {
+      const count =
+        account.platform === 'chesscom' ? await importChesscom(account.username, opts) : await importLichess(account.username, opts)
+      useSettings.getState().addAccount(account)
+      set({ lastResult: { account, count } })
+      return count
+    } catch (e) {
+      const err = e as Error
+      if (err.name !== 'AbortError') {
+        const msg =
+          err.message === 'Failed to fetch' || err.name === 'TypeError'
+            ? `Couldn't reach ${account.platform === 'chesscom' ? 'chess.com' : 'lichess'} (network or CORS error).`
+            : err.message
+        set({ error: msg })
+      }
+      return null
+    } finally {
+      if (get().controller === controller) set({ running: null, progress: null, controller: null })
+    }
+  },
+  cancel() {
+    get().controller?.abort()
+  },
+}))

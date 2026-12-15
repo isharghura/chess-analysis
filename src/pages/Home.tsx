@@ -1,0 +1,140 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { db } from '../db/db'
+import { useImport } from '../import/importStore'
+import { gameFromPgn } from '../import/pgn'
+import { loadBook } from '../openings/book'
+import { useSettings, type Account } from '../settings'
+import { GameRow } from '../components/GameRow'
+
+export default function Home() {
+  const navigate = useNavigate()
+  const accounts = useSettings((s) => s.accounts)
+  const imp = useImport()
+  const [platform, setPlatform] = useState<Account['platform']>('chesscom')
+  const [username, setUsername] = useState('')
+  const [pgn, setPgn] = useState('')
+  const [pgnError, setPgnError] = useState<string | null>(null)
+  const recent = useLiveQuery(() => db.games.orderBy('date').reverse().limit(8).toArray(), [])
+
+  const doImport = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!username.trim()) return
+    const n = await imp.start({ platform, username: username.trim() })
+    if (n !== null) navigate('/games')
+  }
+
+  const doPgn = async () => {
+    setPgnError(null)
+    try {
+      await loadBook()
+      const g = gameFromPgn(pgn)
+      await db.games.put(g)
+      navigate(`/review/${encodeURIComponent(g.id)}`)
+    } catch (e) {
+      setPgnError((e as Error).message || 'Could not read that PGN')
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-8 p-4 py-10">
+      <div className="space-y-2 text-center">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Free game review for everyone</h1>
+        <p className="text-stone-500">
+          Import your games from chess.com or lichess, see where you went wrong, and train on your own mistakes. Runs Stockfish in your
+          browser — nothing to install, nothing to pay.
+        </p>
+      </div>
+
+      <form onSubmit={doImport} className="card space-y-4 p-5">
+        <div className="flex gap-2">
+          {(['chesscom', 'lichess'] as const).map((p) => (
+            <button
+              type="button"
+              key={p}
+              onClick={() => setPlatform(p)}
+              className={`btn flex-1 py-2 ${platform === p ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+            >
+              {p === 'chesscom' ? 'chess.com' : 'lichess'}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <input
+            className="input flex-1 text-base"
+            placeholder={`Your ${platform === 'chesscom' ? 'chess.com' : 'lichess'} username`}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <button className="btn-primary px-6 text-base" disabled={!!imp.running || !username.trim()}>
+            {imp.running ? 'Importing…' : 'Import games'}
+          </button>
+        </div>
+        {imp.running && imp.progress && (
+          <div className="flex items-center justify-between text-sm text-stone-500">
+            <span>
+              {imp.progress.phase} · {imp.progress.games} games
+            </span>
+            <button type="button" className="underline" onClick={imp.cancel}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {imp.error && <div className="text-sm text-red-500">{imp.error}</div>}
+        {accounts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-stone-500">Your accounts:</span>
+            {accounts.map((a) => (
+              <button
+                type="button"
+                key={`${a.platform}:${a.username}`}
+                className="chip bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+                title="Sync new games"
+                onClick={() => imp.start(a)}
+                disabled={!!imp.running}
+              >
+                ↻ {a.username} <span className="text-stone-500">({a.platform === 'chesscom' ? 'chess.com' : 'lichess'})</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </form>
+
+      <div className="card space-y-3 p-5">
+        <div className="font-semibold">Or paste a PGN</div>
+        <textarea
+          className="input h-28 w-full font-mono text-xs"
+          placeholder={'[Event "..."]\n1. e4 e5 2. Nf3 ...'}
+          value={pgn}
+          onChange={(e) => setPgn(e.target.value)}
+        />
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-red-500">{pgnError}</span>
+          <button className="btn-primary" disabled={!pgn.trim()} onClick={doPgn}>
+            Review this game
+          </button>
+        </div>
+      </div>
+
+      {recent && recent.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Recent games</h2>
+            <Link to="/games" className="text-sm text-[#81b64c] hover:underline">
+              All games →
+            </Link>
+          </div>
+          <div className="card divide-y divide-black/5 dark:divide-white/5">
+            {recent.map((g) => (
+              <GameRow key={g.id} game={g} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
