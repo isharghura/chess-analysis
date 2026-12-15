@@ -12,6 +12,7 @@ const Games = lazy(() => import('./pages/Games'))
 const Stats = lazy(() => import('./pages/Stats'))
 const Puzzles = lazy(() => import('./pages/Puzzles'))
 const Settings = lazy(() => import('./pages/Settings'))
+const Shared = lazy(() => import('./pages/Shared'))
 
 const NAV = [
   { to: '/', label: 'Home' },
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="/stats" element={<Stats />} />
           <Route path="/puzzles" element={<Puzzles />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/s" element={<Shared />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

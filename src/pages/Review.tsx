@@ -17,6 +17,7 @@ import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
 import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
 import { formatDate, formatEval, pct } from '../lib/format'
+import { encodeShare, shareUrl } from '../share/share'
 import { useSettings } from '../settings'
 import { playSound, soundForSan } from '../theme/sound'
 import type { DrawShape } from '@lichess-org/chessground/draw'
@@ -42,7 +43,8 @@ const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunde
 
 export default function ReviewPage() {
   const { id } = useParams()
-  const game = useLiveQuery(() => (id ? db.games.get(decodeURIComponent(id)) : undefined), [id])
+  // null = looked up and missing; undefined = still loading.
+  const game = useLiveQuery(async () => (id ? ((await db.games.get(decodeURIComponent(id))) ?? null) : null), [id])
   const analysis = useLiveQuery(() => (id ? db.analyses.get(decodeURIComponent(id)) : undefined), [id])
 
   if (game === undefined) return <div className="p-8 text-stone-500">Loading…</div>
@@ -68,7 +70,9 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const [search] = useSearchParams()
   const [ply, setPly] = useState(() => Math.max(0, Math.min(n, Number(search.get('ply')) || 0)))
   const [variation, setVariation] = useState<Variation | null>(null)
-  const [orientation, setOrientation] = useState<'white' | 'black'>(game.userColor ?? 'white')
+  const [orientation, setOrientation] = useState<'white' | 'black'>(() =>
+    search.get('o') === 'b' ? 'black' : search.get('o') === 'w' ? 'white' : (game.userColor ?? 'white'),
+  )
   const [progress, setProgress] = useState<ReviewProgress | null>(null)
   const [partial, setPartial] = useState<PositionEval[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -367,6 +371,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
               {t === 'review' ? 'Game Review' : 'Moves'}
             </button>
           ))}
+          <ShareButton game={game} analysis={savedAnalysis} ply={variation ? variation.basePly : ply} orientation={orientation} />
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -540,6 +545,58 @@ function CoachCard({ review }: { review: MoveReview }) {
         </div>
         <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>
       </div>
+    </div>
+  )
+}
+
+function ShareButton(props: { game: GameRecord; analysis: AnalysisRecord | null; ply: number; orientation: 'white' | 'black' }) {
+  const [link, setLink] = useState<{ url: string; copied: boolean } | null>(null)
+  const share = async () => {
+    const { game, analysis } = props
+    const fragment = await encodeShare({
+      pgn: game.pgn,
+      positions: analysis?.positions,
+      depth: analysis?.depth,
+      ply: props.ply,
+      orientation: props.orientation,
+    })
+    const url = shareUrl(window.location.origin, fragment)
+    let copied = false
+    try {
+      await navigator.clipboard.writeText(url)
+      copied = true
+    } catch {
+      // Clipboard blocked (permissions, insecure context): the link is shown below to copy by hand.
+    }
+    setLink({ url, copied })
+  }
+  return (
+    <div className="relative">
+      <button className="h-full px-3 text-sm font-semibold text-stone-500 hover:text-stone-900 dark:hover:text-stone-100" onClick={share} title="Share this review">
+        Share
+      </button>
+      {link && (
+        <div className="absolute right-2 top-full z-20 mt-1 w-80 space-y-2 rounded-lg bg-white p-3 text-sm shadow-lg ring-1 ring-black/10 dark:bg-[#2b2926] dark:ring-white/10">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold">{link.copied ? 'Link copied' : 'Share link'}</span>
+            <button className="text-stone-500" onClick={() => setLink(null)} aria-label="Close">
+              ✕
+            </button>
+          </div>
+          <input
+            className="input w-full font-mono text-xs"
+            readOnly
+            value={link.url}
+            data-testid="share-url"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <p className="text-xs text-stone-500">
+            {props.analysis
+              ? 'The game and its review are inside the link. Nothing is uploaded anywhere.'
+              : 'The review is still running, so this link has the game only. The recipient’s browser will analyse it.'}
+          </p>
+        </div>
+      )}
     </div>
   )
 }
