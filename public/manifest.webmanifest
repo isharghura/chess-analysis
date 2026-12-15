@@ -1,0 +1,9 @@
+{
+  "name": "OpenReview — free chess game review",
+  "short_name": "OpenReview",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1f1e1c",
+  "theme_color": "#1f1e1c",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

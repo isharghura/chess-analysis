@@ -1,0 +1,75 @@
+# OpenReview
+
+Free, open-source chess game review. Import your games from **chess.com** or **lichess** with just a username, see every move classified (Brilliant → Blunder) with accuracy and key moments, explore your stats and openings, and train on puzzles built from your own mistakes.
+
+Stockfish runs in your browser via WebAssembly. Your data stays in your browser (IndexedDB); there are no accounts and no server-side database.
+
+## Features
+
+- **Game review**:
+  - Move classifications: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder.
+  - Per-side accuracy (lichess formula) and an estimated game rating.
+  - Eval bar and a clickable eval graph.
+  - Short coach notes ("hangs your knight on f6", "misses mate in 2").
+  - Key moments, **Retry mistakes**, live multi-line engine, and exploring variations on the board.
+- **Engines**:
+  - Stockfish 19 Lite (multi- or single-threaded) or Full NNUE.
+  - Depth presets: 12, 16, 20 or 24, or a custom depth.
+  - MultiPV, threads and hash settings.
+  - Optional lichess cloud evals for opening positions.
+  - lichess endgame tablebase for positions with 7 or fewer pieces.
+- **Import**:
+  - chess.com and lichess by username, with incremental sync.
+  - Or paste a PGN.
+- **Stats**:
+  - Results by colour, time control, opponent rating, game length, hour and weekday.
+  - Rating history, and how your games end.
+  - Openings as White and Black, with variations, score and accuracy.
+  - An explorer of the moves you play in your openings (your repertoire tree).
+  - Mistakes per game and by phase, accuracy trend, and time management.
+- **Puzzles**:
+  - **Missed tactics**: generated from your recent games and checked for unique solutions with Stockfish.
+  - **Opening drill**: the places where you left the best path in your openings.
+  - **Your openings**: puzzles from lichess's public-domain database, picked from the openings you play most or recently.
+  - Spaced-repetition review queue and a local puzzle rating.
+- **Look and feel**:
+  - lichess-style board (Chessground) with 9 board themes and 12 piece sets.
+  - 4 sound sets, light and dark UI, keyboard navigation (← → ↑ ↓, `f` to flip, space to play the best move).
+- **Data**: works offline once loaded, with backup export and import.
+
+## Development
+
+```bash
+npm install      # also copies the engines to public/engines and builds the opening book
+npm run dev      # http://localhost:5173
+npm test         # unit tests + a Stockfish end-to-end test on Morphy's Opera Game
+npm run build
+```
+
+### How it works
+
+| Path | What |
+| --- | --- |
+| `src/engine/` | UCI wrapper around the Stockfish web worker, lichess cloud eval and tablebase clients |
+| `src/analysis/` | Win%, accuracy, classification (`thresholds.ts` holds every tunable number), sacrifice detection, coach text, review pipeline, background batch reviews |
+| `src/import/` | chess.com and lichess importers, PGN helpers |
+| `src/stats/` | Pure stats functions |
+| `src/puzzles/` | Puzzle generation from your games, lichess opening puzzles |
+| `src/db/` | Dexie (IndexedDB) schema, export and import |
+
+## Deploying
+
+The multi-threaded engine needs the page to be [cross-origin isolated](https://web.dev/articles/cross-origin-isolation-guide). It falls back to single-threaded automatically when it isn't.
+
+- **Vercel**: `vercel.json` sets the COOP/COEP headers and SPA rewrites. `api/chesscom.ts` is the chess.com proxy.
+- **Cloudflare Pages**: `public/_headers` sets the headers. `functions/api/chesscom/[[path]].ts` is the proxy.
+
+**chess.com proxy:** the browser tries chess.com's public API directly first. If CORS blocks the request, it uses the small same-origin proxy above instead. The proxy only forwards player game-archive paths.
+
+**Full engine:** the ~94 MB Full NNUE wasm is too large for most static hosts, so it streams from unpkg when you select it.
+
+**lichess import:** when this was written, lichess's per-user game export (`/api/games/user/…`) was returning 404 to anonymous requests. You can add a personal lichess API token in Settings → Data; no scopes are needed.
+
+## License
+
+AGPL-3.0-or-later. See [CREDITS.md](CREDITS.md) for third-party code, data, piece sets and sounds.

@@ -1,0 +1,312 @@
+import { useRef, useState } from 'react'
+import { canUseThreads, ENGINE_INFO } from '../engine/engine'
+import type { EngineFlavor } from '../engine/types'
+import { clearAll, exportData, importData } from '../db/db'
+import { BOARD_THEMES, PIECE_SETS, SOUND_SETS, boardSvg } from '../theme/boards'
+import { playSound } from '../theme/sound'
+import { DEFAULT_SETTINGS, useSettings } from '../settings'
+
+const DEPTHS = [
+  { depth: 12, label: 'Fast', note: '~2× faster, fine for quick checks' },
+  { depth: 16, label: 'Balanced', note: 'Recommended for reviews' },
+  { depth: 20, label: 'Deep', note: 'Slower, more reliable in sharp games' },
+  { depth: 24, label: 'Max', note: 'Slow; best with the full engine' },
+]
+
+function Section(props: { title: string; children: React.ReactNode; note?: string }) {
+  return (
+    <section className="card space-y-4 p-5">
+      <div>
+        <h2 className="font-semibold">{props.title}</h2>
+        {props.note && <p className="text-sm text-stone-500">{props.note}</p>}
+      </div>
+      {props.children}
+    </section>
+  )
+}
+
+function Row(props: { label: string; children: React.ReactNode; note?: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <div className="text-sm font-medium">{props.label}</div>
+        {props.note && <div className="text-xs text-stone-500">{props.note}</div>}
+      </div>
+      <div>{props.children}</div>
+    </div>
+  )
+}
+
+export default function SettingsPage() {
+  const s = useSettings()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [dataMsg, setDataMsg] = useState<string | null>(null)
+  const threadsOk = canUseThreads()
+  const cores = navigator.hardwareConcurrency || 4
+
+  const doExport = async () => {
+    const blob = await exportData()
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `chess-analysis-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5 p-4">
+      <h1 className="text-2xl font-bold">Settings</h1>
+
+      <Section title="Engine" note="Stockfish runs entirely in your browser.">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(Object.keys(ENGINE_INFO) as EngineFlavor[]).map((f) => {
+            const info = ENGINE_INFO[f]
+            const unavailable = info.threads && !threadsOk
+            return (
+              <button
+                key={f}
+                onClick={() => s.set({ engine: f })}
+                className={`rounded-lg p-3 text-left ring-1 ${
+                  s.engine === f ? 'bg-[#81b64c]/15 ring-[#81b64c]' : 'ring-black/10 hover:bg-black/5 dark:ring-white/10 dark:hover:bg-white/5'
+                }`}
+              >
+                <div className="text-sm font-semibold">{info.label}</div>
+                <div className="text-xs text-stone-500">{info.detail}</div>
+                {unavailable && <div className="mt-1 text-xs text-amber-600">This page isn't cross-origin isolated: falls back to single thread</div>}
+              </button>
+            )
+          })}
+        </div>
+        <Row label="Review depth" note={DEPTHS.find((d) => d.depth === s.reviewDepth)?.note ?? 'Custom depth'}>
+          <div className="flex items-center gap-1">
+            {DEPTHS.map((d) => (
+              <button
+                key={d.depth}
+                onClick={() => s.set({ reviewDepth: d.depth })}
+                className={`btn px-2.5 ${s.reviewDepth === d.depth ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+              >
+                {d.label} <span className="opacity-70">{d.depth}</span>
+              </button>
+            ))}
+            <input
+              type="number"
+              min={6}
+              max={40}
+              className="input w-16 px-2 py-1"
+              value={s.reviewDepth}
+              onChange={(e) => s.set({ reviewDepth: Math.max(6, Math.min(40, Number(e.target.value) || 16)) })}
+            />
+          </div>
+        </Row>
+        <Row label="Background review depth" note="Used when reviewing many games at once for stats and puzzles">
+          <input
+            type="number"
+            min={8}
+            max={30}
+            className="input w-20 px-2 py-1"
+            value={s.batchDepth}
+            onChange={(e) => s.set({ batchDepth: Math.max(8, Math.min(30, Number(e.target.value) || 12)) })}
+          />
+        </Row>
+        <Row label="Live analysis depth">
+          <input
+            type="number"
+            min={10}
+            max={60}
+            className="input w-20 px-2 py-1"
+            value={s.liveDepth}
+            onChange={(e) => s.set({ liveDepth: Math.max(10, Math.min(60, Number(e.target.value) || 22)) })}
+          />
+        </Row>
+        <Row label="Live engine lines" note="MultiPV">
+          <select className="input" value={s.liveLines} onChange={(e) => s.set({ liveLines: Number(e.target.value) })}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </Row>
+        <Row label="Threads" note={threadsOk ? `${cores} logical cores available` : 'Multi-threading unavailable on this page'}>
+          <input
+            type="range"
+            min={1}
+            max={Math.max(1, cores)}
+            value={s.threads}
+            disabled={!threadsOk}
+            onChange={(e) => s.set({ threads: Number(e.target.value) })}
+          />
+          <span className="ml-2 text-sm tabular-nums">{s.threads}</span>
+        </Row>
+        <Row label="Hash" note="Engine memory per worker">
+          <select className="input" value={s.hash} onChange={(e) => s.set({ hash: Number(e.target.value) })}>
+            {[16, 32, 64, 128, 256].map((n) => (
+              <option key={n} value={n}>
+                {n} MB
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row label="Lichess cloud evals" note="Instant deep evals for common opening positions (sends positions to lichess.org)">
+          <input type="checkbox" checked={s.useCloud} onChange={(e) => s.set({ useCloud: e.target.checked })} />
+        </Row>
+        <Row label="Endgame tablebase" note="Perfect evals with 7 or fewer pieces (lichess tablebase)">
+          <input type="checkbox" checked={s.useTablebase} onChange={(e) => s.set({ useTablebase: e.target.checked })} />
+        </Row>
+      </Section>
+
+      <Section title="Board">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {BOARD_THEMES.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => s.set({ boardTheme: t.id })}
+              className={`overflow-hidden rounded-lg ring-2 ${s.boardTheme === t.id ? 'ring-[#81b64c]' : 'ring-transparent'}`}
+            >
+              <div className="aspect-square w-full" style={{ backgroundImage: boardSvg(t.light, t.dark), backgroundSize: '200%' }} />
+              <div className="py-1 text-xs">{t.name}</div>
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {PIECE_SETS.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => s.set({ pieceSet: p.id })}
+              title={p.license}
+              className={`rounded-lg p-2 ring-2 ${s.pieceSet === p.id ? 'ring-[#81b64c]' : 'ring-black/5 dark:ring-white/5'}`}
+              style={{ background: 'var(--board-light)' }}
+            >
+              <div className="flex justify-center">
+                <img src={`/pieces/${p.id}/wN.svg`} className="h-10 w-10" alt="" />
+                <img src={`/pieces/${p.id}/bQ.svg`} className="h-10 w-10" alt="" />
+              </div>
+              <div className="text-xs text-stone-800">{p.name}</div>
+            </button>
+          ))}
+        </div>
+        <Row label="Coordinates">
+          <input type="checkbox" checked={s.coordinates} onChange={(e) => s.set({ coordinates: e.target.checked })} />
+        </Row>
+        <Row label="Best-move arrows">
+          <input type="checkbox" checked={s.showBestArrow} onChange={(e) => s.set({ showBestArrow: e.target.checked })} />
+        </Row>
+        <Row label="Animation speed">
+          <select className="input" value={s.animationMs} onChange={(e) => s.set({ animationMs: Number(e.target.value) })}>
+            <option value={0}>None</option>
+            <option value={120}>Fast</option>
+            <option value={200}>Normal</option>
+            <option value={320}>Slow</option>
+          </select>
+        </Row>
+      </Section>
+
+      <Section title="Sound">
+        <div className="flex flex-wrap gap-2">
+          {SOUND_SETS.map((set) => (
+            <button
+              key={set.id}
+              onClick={() => {
+                s.set({ soundSet: set.id })
+                setTimeout(() => playSound('move'), 0)
+              }}
+              className={`btn ${s.soundSet === set.id ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+            >
+              {set.name}
+            </button>
+          ))}
+        </div>
+        <Row label="Volume">
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={s.volume}
+            onChange={(e) => s.set({ volume: Number(e.target.value) })}
+            onMouseUp={() => playSound('capture')}
+          />
+        </Row>
+      </Section>
+
+      <Section title="Appearance">
+        <Row label="Theme">
+          <div className="flex gap-1">
+            {(['dark', 'light'] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => s.set({ uiTheme: t })}
+                className={`btn capitalize ${s.uiTheme === t ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </Row>
+      </Section>
+
+      <Section title="Data" note="Everything is stored locally in this browser. Export a backup to move it to another device.">
+        <Row label="Games to import per account" note="Newest first; 0 = all games">
+          <input
+            type="number"
+            min={0}
+            step={500}
+            className="input w-24 px-2 py-1"
+            value={s.importLimit}
+            onChange={(e) => s.set({ importLimit: Math.max(0, Number(e.target.value) || 0) })}
+          />
+        </Row>
+        <Row
+          label="lichess API token (optional)"
+          note="Only needed if lichess refuses anonymous game downloads. Create one with no scopes at lichess.org/account/oauth/token. Stored in this browser only."
+        >
+          <input
+            type="password"
+            className="input w-56 px-2 py-1"
+            placeholder="lip_…"
+            value={s.lichessToken}
+            onChange={(e) => s.set({ lichessToken: e.target.value.trim() })}
+            autoComplete="off"
+          />
+        </Row>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-ghost" onClick={doExport}>
+            Export backup
+          </button>
+          <button className="btn-ghost" onClick={() => fileInput.current?.click()}>
+            Import backup
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              if (!f) return
+              try {
+                await importData(f)
+                setDataMsg('Backup imported.')
+              } catch (err) {
+                setDataMsg((err as Error).message)
+              }
+            }}
+          />
+          <button
+            className="btn bg-red-500/10 text-red-600 hover:bg-red-500/20"
+            onClick={async () => {
+              if (!confirm('Delete all games, reviews and puzzles stored in this browser?')) return
+              await clearAll()
+              s.set({ accounts: [] })
+              setDataMsg('All data cleared.')
+            }}
+          >
+            Clear all data
+          </button>
+          <button className="btn-ghost" onClick={() => s.set({ ...DEFAULT_SETTINGS, accounts: s.accounts })}>
+            Reset settings
+          </button>
+        </div>
+        {dataMsg && <div className="text-sm text-stone-500">{dataMsg}</div>}
+      </Section>
+    </div>
+  )
+}

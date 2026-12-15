@@ -1,0 +1,61 @@
+import { formatEval } from '../lib/format'
+import { uciLineToSan } from '../lib/chess'
+
+export interface DisplayLine {
+  cp?: number
+  mate?: number
+  pv: string[]
+}
+
+/** Engine lines with White-POV scores; click a line to play it out. */
+export function EngineLines(props: {
+  fen: string
+  lines: DisplayLine[]
+  depth?: number
+  running?: boolean
+  label?: string
+  onPlayLine?: (pv: string[]) => void
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs text-stone-500">
+        <span>{props.label ?? 'Engine'}</span>
+        <span>
+          {props.depth ? `depth ${props.depth}` : ''}
+          {props.running && <span className="ml-2 inline-block h-2 w-2 animate-pulse rounded-full bg-[#81b64c]" />}
+        </span>
+      </div>
+      {props.lines.length === 0 && <div className="text-xs text-stone-500">Thinking…</div>}
+      {props.lines.map((l, i) => {
+        const san = uciLineToSan(props.fen, l.pv, 10)
+        const moveNo = Number(props.fen.split(' ')[5] || 1)
+        const blackFirst = props.fen.split(' ')[1] === 'b'
+        return (
+          <button
+            key={i}
+            onClick={() => props.onPlayLine?.(l.pv)}
+            className="flex w-full items-start gap-2 rounded px-1 py-0.5 text-left hover:bg-black/5 dark:hover:bg-white/5"
+          >
+            <span
+              className={`w-12 shrink-0 rounded px-1 text-center font-mono text-xs font-bold ${
+                (l.mate ?? l.cp ?? 0) >= 0 ? 'bg-stone-100 text-stone-900' : 'bg-[#403d39] text-stone-100'
+              }`}
+            >
+              {formatEval(l)}
+            </span>
+            <span className="truncate font-mono text-xs text-stone-600 dark:text-stone-300">
+              {san
+                .map((s, j) => {
+                  const ply = j + (blackFirst ? 1 : 0)
+                  const n = moveNo + Math.floor(ply / 2)
+                  if (j === 0 && blackFirst) return `${n}… ${s}`
+                  return ply % 2 === 0 ? `${n}. ${s}` : s
+                })
+                .join(' ')}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

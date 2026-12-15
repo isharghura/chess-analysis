@@ -1,0 +1,100 @@
+import { Chess } from 'chess.js'
+import { describe, expect, it } from 'vitest'
+import { OPERA } from './fixtures'
+import { gameAccuracy, moveAccuracy } from './accuracy'
+import { classifyMove, lossBand } from './classify'
+import { sacrificeValue } from './sacrifice'
+import { winPercent } from './winChance'
+
+describe('winPercent', () => {
+  it('is 50 at equality and symmetric', () => {
+    expect(winPercent({ cp: 0 })).toBeCloseTo(50)
+    expect(winPercent({ cp: 300 }) + winPercent({ cp: -300 })).toBeCloseTo(100)
+  })
+  it('matches the lichess curve', () => {
+    // +1.00 ≈ 59.1% in lichess's model
+    expect(winPercent({ cp: 100 })).toBeCloseTo(59.1, 0)
+  })
+  it('maps mates to the extremes', () => {
+    expect(winPercent({ mate: 3 })).toBe(100)
+    expect(winPercent({ mate: -1 })).toBe(0)
+  })
+})
+
+describe('accuracy', () => {
+  it('gives 100 for a move that keeps the evaluation', () => {
+    expect(moveAccuracy(60, 60)).toBe(100)
+    expect(moveAccuracy(60, 65)).toBe(100)
+  })
+  it('drops sharply for big losses', () => {
+    expect(moveAccuracy(80, 75)).toBeGreaterThan(80)
+    expect(moveAccuracy(80, 30)).toBeLessThan(15)
+  })
+  it('computes a per-side game accuracy', () => {
+    const steady = Array.from({ length: 41 }, () => 50)
+    const acc = gameAccuracy(steady)
+    expect(acc.white).toBeCloseTo(100, 0)
+    expect(acc.black).toBeCloseTo(100, 0)
+    // White blunders on move 11 (index 20 → 21).
+    const swing = steady.map((w, i) => (i > 20 ? 10 : w))
+    const acc2 = gameAccuracy(swing)
+    expect(acc2.white!).toBeLessThan(acc2.black!)
+  })
+})
+
+describe('classification', () => {
+  const base = {
+    epBefore: 0.5,
+    epAfter: 0.5,
+    playedIsBest: false,
+    legalMoves: 30,
+    isBook: false,
+    sacrifice: 0,
+    matingAfter: false,
+    isRecapture: false,
+  }
+  it('uses loss bands', () => {
+    expect(lossBand(0.01)).toBe('excellent')
+    expect(lossBand(0.04)).toBe('good')
+    expect(lossBand(0.08)).toBe('inaccuracy')
+    expect(lossBand(0.15)).toBe('mistake')
+    expect(lossBand(0.4)).toBe('blunder')
+  })
+  it('labels book, forced and best', () => {
+    expect(classifyMove({ ...base, isBook: true })).toBe('book')
+    expect(classifyMove({ ...base, legalMoves: 1 })).toBe('forced')
+    expect(classifyMove({ ...base, playedIsBest: true })).toBe('best')
+  })
+  it('labels an only move as great', () => {
+    expect(classifyMove({ ...base, playedIsBest: true, epBefore: 0.55, epAfter: 0.55, epSecond: 0.25 })).toBe('great')
+    // ...but not a routine recapture
+    expect(classifyMove({ ...base, playedIsBest: true, epBefore: 0.55, epAfter: 0.55, epSecond: 0.25, isRecapture: true })).toBe('best')
+  })
+  it('labels a sound sacrifice as brilliant', () => {
+    expect(classifyMove({ ...base, playedIsBest: true, epBefore: 0.6, epAfter: 0.62, sacrifice: 3 })).toBe('brilliant')
+    // A sacrifice that leaves you worse is not brilliant.
+    expect(classifyMove({ ...base, epBefore: 0.6, epAfter: 0.3, sacrifice: 3 })).toBe('blunder')
+  })
+  it('labels a failure to punish as a miss', () => {
+    expect(classifyMove({ ...base, epBefore: 0.85, epAfter: 0.6, prevOpponentLoss: 0.3 })).toBe('miss')
+    expect(classifyMove({ ...base, epBefore: 0.85, epAfter: 0.6 })).toBe('blunder')
+  })
+})
+
+describe('sacrifice detection', () => {
+  it('sees a queen left en prise', () => {
+    // Opera game, 16.Qb8+: the queen can be taken by the knight on d7.
+    const chess = new Chess()
+    chess.loadPgn(OPERA)
+    const qb8 = chess.history({ verbose: true })[30]
+    expect(qb8.san).toBe('Qb8+')
+    expect(sacrificeValue(qb8.before, qb8.after, qb8.captured)).toBeGreaterThanOrEqual(2)
+  })
+  it('does not count a defended trade', () => {
+    // 1.e4 d5 2.exd5: pawn takes pawn, recapturable by queen — not a sacrifice
+    const before = 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+    const after = 'rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2'
+    expect(sacrificeValue(before, after, 'p')).toBeLessThan(2)
+  })
+})
+
