@@ -10,6 +10,7 @@ import { CLASS_META, classBadgeSvg } from '../components/classMeta'
 import { EngineLines } from '../components/EngineLines'
 import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
+import { HumanMoves } from '../components/HumanMoves'
 import { MoveList } from '../components/MoveList'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { getEngine, useLiveAnalysis } from '../engine/manager'
@@ -77,6 +78,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const [partial, setPartial] = useState<PositionEval[]>([])
   const [error, setError] = useState<string | null>(null)
   const [liveOn, setLiveOn] = useState(true)
+  const [hoverHuman, setHoverHuman] = useState<string | null>(null)
   const [tab, setTab] = useState<'review' | 'moves'>('review')
   const [retry, setRetry] = useState<{ queue: number[]; idx: number; state: 'ask' | 'wrong' | 'right' | 'shown' } | null>(null)
   const abort = useRef<AbortController | null>(null)
@@ -289,6 +291,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
 
   const shapes: DrawShape[] = []
   const highlights = new Map<string, string>()
+  const showHuman = settings.humanMoves && retry === null
+  if (showHuman && hoverHuman) {
+    const h = parseUci(hoverHuman)
+    shapes.push({ orig: h.from as Key, dest: h.to as Key, brush: 'human' })
+  }
   if (review && mainMove && !retry) {
     shapes.push({ orig: mainMove.to as Key, customSvg: { html: classBadgeSvg(review.cls), center: 'orig' } })
     highlights.set(mainMove.from, `cls-${review.cls}`)
@@ -494,6 +501,33 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           )}
           {live.error && <div className="text-xs text-red-500">{live.error}</div>}
           {reviewing && <div className="text-xs text-stone-500">Live engine pauses while the review runs.</div>}
+          <label className="mt-2 flex items-center gap-2 text-xs font-medium" title="Maia-3 predicts what players of a given rating would play">
+            <input type="checkbox" checked={settings.humanMoves} onChange={(e) => settings.set({ humanMoves: e.target.checked })} />
+            Human moves (Maia)
+          </label>
+          {showHuman && (
+            <div className="mt-1">
+              <HumanMoves
+                fen={fen}
+                ratings={{ w: game.white.rating, b: game.black.rating }}
+                engineBest={live.lines[0]?.pv[0] ?? (!variation ? positions[ply]?.lines[0]?.move : undefined)}
+                nextPlayed={!variation && parsed.moves[ply] ? moveToUci(parsed.moves[ply]) : undefined}
+                last={
+                  mainMove
+                    ? {
+                        fenBefore: mainMove.before,
+                        uci: moveToUci(mainMove),
+                        san: mainMove.san,
+                        cls: review?.cls,
+                        bestUci: review?.bestUci,
+                        bestSan: review?.bestSan,
+                      }
+                    : undefined
+                }
+                onHover={setHoverHuman}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

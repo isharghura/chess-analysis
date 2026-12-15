@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { EngineFlavor } from './engine/types'
 import type { Platform } from './db/db'
+import type { MaiaModel } from './maia/models'
 
 export interface Account {
   platform: Exclude<Platform, 'pgn'>
@@ -35,6 +36,11 @@ export interface Settings {
   lichessToken: string
   puzzleRating: number
   puzzleGames: number
+  /** Show Maia's human-move predictions on the review page (downloads the model on first use). */
+  humanMoves: boolean
+  maiaModel: MaiaModel
+  /** Rating used when the game has no ratings, or for the "custom" chip. */
+  maiaRating: number
 }
 
 const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
@@ -63,6 +69,9 @@ export const DEFAULT_SETTINGS: Settings = {
   lichessToken: '',
   puzzleRating: 1500,
   puzzleGames: 0,
+  humanMoves: false,
+  maiaModel: 'small',
+  maiaRating: 1500,
 }
 
 interface SettingsStore extends Settings {

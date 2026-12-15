@@ -27,6 +27,7 @@ const BRUSHES = {
   alt: { key: 'alt', color: '#4a9fd8', opacity: 0.45, lineWidth: 9 },
   played: { key: 'played', color: '#e6912c', opacity: 0.7, lineWidth: 10 },
   good: { key: 'good', color: '#81b64c', opacity: 0.8, lineWidth: 12 },
+  human: { key: 'human', color: '#9b6fd6', opacity: 0.85, lineWidth: 11 },
 }
 
 export function Board(props: BoardProps) {

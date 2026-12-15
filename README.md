@@ -18,6 +18,11 @@ Stockfish runs in your browser via WebAssembly. Your data stays in your browser 
   - MultiPV, threads and hash settings.
   - Optional lichess cloud evals for opening positions.
   - lichess endgame tablebase for positions with 7 or fewer pieces.
+- **Human moves (Maia-3)**:
+  - Shows what players of a given rating would actually play in the position, from CSSLab's human-move model running in your browser.
+  - For the move just played: "38% of 1180-rated players would play Nxe5 here; the best move is found by 46%". This tells you whether a mistake was a common one, and how hard the right move was to find.
+  - Ratings: the game's own ratings, presets (1100/1500/1900) or custom.
+  - Model: Small (10.8 MB) or Large (45.8 MB), downloaded once on first use.
 - **Import**:
   - chess.com and lichess by username, with incremental sync.
   - Or paste a PGN.
@@ -58,6 +63,7 @@ npm run build
 | --- | --- |
 | `src/engine/` | UCI wrapper around the Stockfish web worker, lichess cloud eval and tablebase clients |
 | `src/analysis/` | Win%, accuracy, classification (`thresholds.ts` holds every tunable number), sacrifice detection, coach text, review pipeline, background batch reviews |
+| `src/maia/` | Maia-3 input/output encoding, onnxruntime-web worker, model download and cache |
 | `src/import/` | chess.com and lichess importers, PGN helpers |
 | `src/stats/` | Pure stats functions |
 | `src/puzzles/` | Puzzle generation from your games, lichess opening puzzles |
