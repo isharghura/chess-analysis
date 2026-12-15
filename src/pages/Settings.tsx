@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { canUseThreads, ENGINE_INFO } from '../engine/engine'
 import type { EngineFlavor } from '../engine/types'
 import { clearAll, exportData, importData } from '../db/db'
 import { BOARD_THEMES, PIECE_SETS, SOUND_SETS, boardSvg } from '../theme/boards'
 import { playSound } from '../theme/sound'
 import { DEFAULT_SETTINGS, useSettings } from '../settings'
+import { deleteMaiaModels, isMaiaCached, useMaiaStatus } from '../maia/client'
+import { MAIA_MODELS, type MaiaModel } from '../maia/models'
 
 const DEPTHS = [
   { depth: 12, label: 'Fast', note: '~2× faster, fine for quick checks' },
@@ -152,6 +154,8 @@ export default function SettingsPage() {
           <input type="checkbox" checked={s.useTablebase} onChange={(e) => s.set({ useTablebase: e.target.checked })} />
         </Row>
       </Section>
+
+      <HumanMovesSettings />
 
       <Section title="Board">
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -308,5 +312,67 @@ export default function SettingsPage() {
         {dataMsg && <div className="text-sm text-stone-500">{dataMsg}</div>}
       </Section>
     </div>
+  )
+}
+
+function HumanMovesSettings() {
+  const s = useSettings()
+  const status = useMaiaStatus()
+  const [cached, setCached] = useState<Record<MaiaModel, boolean>>({ small: false, large: false })
+  const refresh = () =>
+    Promise.all((Object.keys(MAIA_MODELS) as MaiaModel[]).map(async (m) => [m, await isMaiaCached(MAIA_MODELS[m].url)] as const)).then(
+      (entries) => setCached(Object.fromEntries(entries) as Record<MaiaModel, boolean>),
+    )
+  useEffect(() => {
+    refresh()
+  }, [status.status])
+  return (
+    <Section
+      title="Human moves (Maia-3)"
+      note="Maia predicts what players of a given rating actually play, not the best move. The model is downloaded once, then runs in your browser."
+    >
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(Object.keys(MAIA_MODELS) as MaiaModel[]).map((m) => (
+          <button
+            key={m}
+            onClick={() => s.set({ maiaModel: m })}
+            className={`rounded-lg p-3 text-left ring-1 ${
+              s.maiaModel === m ? 'bg-[#81b64c]/15 ring-[#81b64c]' : 'ring-black/10 hover:bg-black/5 dark:ring-white/10 dark:hover:bg-white/5'
+            }`}
+          >
+            <div className="text-sm font-semibold">{MAIA_MODELS[m].label}</div>
+            <div className="text-xs text-stone-500">{MAIA_MODELS[m].detail}</div>
+            <div className="mt-1 text-xs text-stone-500">{cached[m] ? 'Downloaded' : 'Not downloaded yet'}</div>
+          </button>
+        ))}
+      </div>
+      <Row label="Show on the review page">
+        <input type="checkbox" checked={s.humanMoves} onChange={(e) => s.set({ humanMoves: e.target.checked })} />
+      </Row>
+      <Row label="Default rating" note="Used when a game has no ratings">
+        <input
+          type="number"
+          min={600}
+          max={2800}
+          step={50}
+          className="input w-24 px-2 py-1"
+          value={s.maiaRating}
+          onChange={(e) => s.set({ maiaRating: Math.max(600, Math.min(2800, Number(e.target.value) || 1500)) })}
+        />
+      </Row>
+      <div className="flex items-center gap-3">
+        <button
+          className="btn-ghost"
+          disabled={!cached.small && !cached.large}
+          onClick={async () => {
+            await deleteMaiaModels()
+            refresh()
+          }}
+        >
+          Delete downloaded models
+        </button>
+        {status.error && <span className="text-sm text-red-500">{status.error}</span>}
+      </div>
+    </Section>
   )
 }

@@ -9,6 +9,7 @@ OpenReview is licensed under the GNU AGPL v3 or later (see `LICENSE`). It builds
 | [Stockfish](https://github.com/official-stockfish/Stockfish) via [Stockfish.js](https://github.com/nmrugg/stockfish.js) | The Stockfish developers; Nathan Rugg / Chess.com | GPLv3 |
 | [Chessground](https://github.com/lichess-org/chessground) | lichess.org | GPLv3 |
 | [chess.js](https://github.com/jhlywa/chess.js) | Jeff Hlywa | BSD-2-Clause |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | Microsoft | MIT |
 | React, React Router, Dexie, Zustand, Recharts, Tailwind CSS | their authors | MIT / Apache-2.0 |
 
 Win-probability and accuracy formulas follow [lichess](https://github.com/lichess-org/lila) (AGPLv3).
@@ -20,6 +21,8 @@ Win-probability and accuracy formulas follow [lichess](https://github.com/liches
 | Opening names (`data/openings/*.tsv`) | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | CC0 |
 | Opening puzzles (fetched live, one at a time) | [lichess puzzle database](https://database.lichess.org/#puzzles) | Public domain (CC0) |
 | Cloud evaluations, endgame tablebase | lichess.org APIs | — |
+| Maia-3 human-move models (downloaded at runtime) | [CSSLab, University of Toronto](https://github.com/CSSLab) ([paper](https://openreview.net/forum?id=2ltBRzEHyd)); ONNX export by [bqrio](https://huggingface.co/bqrio/maia3-onnx) | AGPL-3.0 |
+| Maia-3 move-vocabulary layout (checked against) | [maia-platform-frontend](https://github.com/CSSLab/maia-platform-frontend) | GPL-3.0 |
 
 ## Piece sets (`public/pieces`, from [lila](https://github.com/lichess-org/lila/blob/master/COPYING.md))
 
