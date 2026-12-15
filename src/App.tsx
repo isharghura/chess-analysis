@@ -13,12 +13,14 @@ const Stats = lazy(() => import('./pages/Stats'))
 const Puzzles = lazy(() => import('./pages/Puzzles'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Shared = lazy(() => import('./pages/Shared'))
+const Compare = lazy(() => import('./pages/Compare'))
 
 const NAV = [
   { to: '/', label: 'Home' },
   { to: '/games', label: 'Games' },
   { to: '/stats', label: 'Stats' },
   { to: '/puzzles', label: 'Puzzles' },
+  { to: '/compare', label: 'Compare' },
   { to: '/settings', label: 'Settings' },
 ]
 
@@ -47,7 +49,7 @@ function Header() {
         </nav>
         {imp.running && imp.progress && (
           <div className="ml-auto truncate text-xs text-stone-500">
-            Importing {imp.running.username}: {imp.progress.games} games…
+            Importing {imp.running.friend ? `friend ${imp.running.username}` : imp.running.username}: {imp.progress.games} games…
           </div>
         )}
         {!imp.running && batch.total > 0 && (
@@ -87,6 +89,7 @@ export default function App() {
           <Route path="/puzzles" element={<Puzzles />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/s" element={<Shared />} />
+          <Route path="/compare" element={<Compare />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

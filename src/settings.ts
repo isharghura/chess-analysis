@@ -10,6 +10,8 @@ export interface Account {
 
 export interface Settings {
   accounts: Account[]
+  /** Friends whose games are imported for the Compare page (kept apart from yours). */
+  friends: Account[]
   engine: EngineFlavor
   reviewDepth: number
   /** Depth for background reviews of many games (stats & puzzles). */
@@ -39,6 +41,7 @@ const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency |
 
 export const DEFAULT_SETTINGS: Settings = {
   accounts: [],
+  friends: [],
   engine: 'lite',
   reviewDepth: 16,
   batchDepth: 12,
@@ -66,7 +69,12 @@ interface SettingsStore extends Settings {
   set: (patch: Partial<Settings>) => void
   addAccount: (a: Account) => void
   removeAccount: (a: Account) => void
+  addFriend: (a: Account) => void
+  removeFriend: (a: Account) => void
 }
+
+const norm = (a: Account): Account => ({ platform: a.platform, username: a.username.trim().toLowerCase() })
+const same = (a: Account, b: Account) => a.platform === b.platform && a.username === b.username
 
 export const useSettings = create<SettingsStore>()(
   persist(
@@ -74,14 +82,22 @@ export const useSettings = create<SettingsStore>()(
       ...DEFAULT_SETTINGS,
       set: (patch) => set(patch),
       addAccount: (a) => {
-        const username = a.username.trim().toLowerCase()
-        if (get().accounts.some((x) => x.platform === a.platform && x.username === username)) return
-        set({ accounts: [...get().accounts, { platform: a.platform, username }] })
+        if (get().accounts.some((x) => same(x, norm(a)))) return
+        set({ accounts: [...get().accounts, norm(a)] })
       },
-      removeAccount: (a) =>
-        set({ accounts: get().accounts.filter((x) => !(x.platform === a.platform && x.username === a.username)) }),
+      removeAccount: (a) => set({ accounts: get().accounts.filter((x) => !same(x, norm(a))) }),
+      addFriend: (a) => {
+        if (get().friends.some((x) => same(x, norm(a)))) return
+        set({ friends: [...get().friends, norm(a)] })
+      },
+      removeFriend: (a) => set({ friends: get().friends.filter((x) => !same(x, norm(a))) }),
     }),
-    { name: 'chess-analysis-settings', version: 1 },
+    {
+      name: 'chess-analysis-settings',
+      version: 2,
+      // v2 added `friends`; everything else is unchanged.
+      migrate: (state) => ({ ...(state as Partial<Settings>), friends: (state as Partial<Settings>).friends ?? [] }) as SettingsStore,
+    },
   ),
 )
 

@@ -35,6 +35,11 @@ Stockfish runs in your browser via WebAssembly. Your data stays in your browser 
 - **Look and feel**:
   - lichess-style board (Chessground) with 9 board themes and 12 piece sets.
   - 4 sound sets, light and dark UI, keyboard navigation (← → ↑ ↓, `f` to flip, space to play the best move).
+- **Compare with a friend**:
+  - Import a friend's chess.com or lichess games; they're kept apart from yours.
+  - Compare side by side: ratings on one chart, results, accuracy and error rates, game length, time per move, how games end.
+  - Openings you share and the ones only one of you plays.
+  - Your head-to-head record.
 - **Share links**: one click copies a link to the review, opened at the current move. The game and its evaluations are compressed into the link's `#fragment` (under 1 KB for a typical game), so nothing is uploaded. The recipient sees exactly the same classifications without re-running the engine.
 - **Data**: works offline once loaded, with backup export and import.
 
