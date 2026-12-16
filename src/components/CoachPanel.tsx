@@ -1,4 +1,4 @@
-import { ArrowUp, Eye, GraduationCap, Loader2, PenLine, RotateCcw, Sparkles, Square, Terminal, Unplug, Zap } from 'lucide-react'
+import { ArrowUp, Check, ClipboardCopy, Eye, GraduationCap, Loader2, PenLine, RotateCcw, Sparkles, Square, Terminal, Unplug, Zap } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ask, pair, resetThread, retry, setLive, stop, unpair, useCoach, useCoachLink, type ChatMsg } from '../coach/client'
 import type { BoardToolName } from '../coach/protocol'
@@ -22,6 +22,8 @@ export function CoachPanel(props: {
   context: () => string
   /** Short label of the position, e.g. "after 12. Nxe5". */
   where: string
+  /** The game as a prompt to paste into any AI chat. */
+  prompt: () => string
 }) {
   useCoachLink()
   const status = useCoach((s) => s.status)
@@ -36,7 +38,7 @@ export function CoachPanel(props: {
     scrollWithin(end.current, 'end')
   }, [msgs])
 
-  if (status === 'unpaired' || status === 'denied') return <PairCard error={status === 'denied' ? error : null} />
+  if (status === 'unpaired' || status === 'denied') return <PairCard error={status === 'denied' ? error : null} prompt={props.prompt} />
 
   const send = (q: string) => {
     if (!q.trim()) return
@@ -46,16 +48,17 @@ export function CoachPanel(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-black/5 px-4 py-2 text-xs dark:border-white/5">
+      <div className="relative flex items-center gap-2 border-b border-black/5 px-4 py-2 text-xs dark:border-white/5">
         <span
           className={`h-2 w-2 rounded-full ${status === 'ready' ? 'bg-[var(--win)]' : status === 'connecting' ? 'animate-pulse bg-amber-500' : 'bg-[var(--loss)]'}`}
           aria-hidden
         />
         <span className="text-stone-500">{status === 'ready' ? 'Coach connected' : status === 'connecting' ? 'Connecting…' : 'Coach offline'}</span>
-        <label className="ml-auto flex cursor-pointer items-center gap-1.5" title="Comment on important moves as you step through the game">
+        <label className="ml-auto mr-1 flex cursor-pointer items-center gap-1.5" title="Comment on important moves as you step through the game">
           <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-accent" />
           Live coaching
         </label>
+        <CopyForAi prompt={props.prompt} compact />
         {msgs.length > 0 && (
           <button className="text-stone-500 hover:text-stone-900 dark:hover:text-stone-100" title="New conversation" onClick={() => resetThread(props.thread)}>
             <RotateCcw size={14} />
@@ -79,6 +82,10 @@ export function CoachPanel(props: {
             <button className="btn-ghost" onClick={unpair}>
               Use another pairing code
             </button>
+          </div>
+          <div className="space-y-2 border-t border-black/5 pt-3 dark:border-white/5">
+            <p className="text-stone-600 dark:text-stone-300">Or ask ChatGPT, Gemini or any AI chat instead:</p>
+            <CopyForAi prompt={props.prompt} />
           </div>
         </div>
       ) : (
@@ -226,10 +233,73 @@ function inline(s: string): ReactNode {
   )
 }
 
-function PairCard({ error }: { error: string | null }) {
+/**
+ * Copies the game as a prompt for ChatGPT, Gemini or any other chat app: the
+ * coach for people without a coding agent.
+ */
+function CopyForAi({ prompt, compact }: { prompt: () => string; compact?: boolean }) {
+  const [state, setState] = useState<{ copied: true } | { text: string } | null>(null)
+  useEffect(() => {
+    if (!state || !('copied' in state)) return
+    const t = setTimeout(() => setState(null), 2000)
+    return () => clearTimeout(t)
+  }, [state])
+  const copy = async () => {
+    const text = prompt()
+    try {
+      await navigator.clipboard.writeText(text)
+      setState({ copied: true })
+    } catch {
+      // Clipboard blocked: show the text to copy by hand.
+      setState({ text })
+    }
+  }
+  const copied = state !== null && 'copied' in state
+  const Icon = copied ? Check : ClipboardCopy
+  return (
+    <>
+      {compact ? (
+        <button className="text-stone-500 hover:text-stone-900 dark:hover:text-stone-100" title="Copy this game for ChatGPT, Gemini or any AI chat" onClick={copy}>
+          <Icon size={14} />
+        </button>
+      ) : (
+        <button className="btn-ghost flex w-full items-center justify-center gap-2" onClick={copy}>
+          <Icon size={15} aria-hidden /> {copied ? 'Copied: paste it into your AI chat' : 'Copy this game for any AI chat'}
+        </button>
+      )}
+      {state && 'text' in state && (
+        <div className={compact ? 'absolute inset-x-3 top-10 z-20 space-y-2 rounded-lg bg-white p-3 shadow-lg ring-1 ring-black/10 dark:bg-[#2b2926] dark:ring-white/10' : 'space-y-2'}>
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold">Copy this and paste it into your AI chat</span>
+            <button className="text-stone-500" onClick={() => setState(null)} aria-label="Close">
+              ✕
+            </button>
+          </div>
+          <textarea
+            readOnly
+            value={state.text}
+            data-testid="ai-prompt"
+            rows={6}
+            className="input w-full resize-none font-mono text-[11px]"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
+function PairCard({ error, prompt }: { error: string | null; prompt: () => string }) {
   const [code, setCode] = useState('')
   return (
     <div className="space-y-4 overflow-y-auto p-4 text-sm">
+      <div className="space-y-2 rounded-lg bg-black/5 p-3 dark:bg-white/5">
+        <div>
+          <span className="font-semibold">Use ChatGPT, Gemini or any AI chat?</span>{' '}
+          <span className="text-stone-600 dark:text-stone-300">Copy this game with its review and paste it in. No setup.</span>
+        </div>
+        <CopyForAi prompt={prompt} />
+      </div>
       <div className="flex items-center gap-3">
         <CoachAvatar />
         <div>

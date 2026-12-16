@@ -1,6 +1,7 @@
 import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
 import { Chess, type Move } from 'chess.js'
+import type { MoveClass } from '../analysis/types'
 import { parseUci } from '../lib/chess'
 import { SHAPE_COLORS, type DrawArgs, type ShapeColor } from './protocol'
 
@@ -37,4 +38,23 @@ export function parseLine(fen: string, moves: string[]): { uci: string[]; san: s
     san.push(mv.san)
   }
   return { uci, san }
+}
+
+export const SYMBOL: Partial<Record<MoveClass, string>> = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '?', blunder: '??' }
+
+/** "12. Nf3" for White's move at `ply`, "12... Nc6" for Black's. */
+export const moveLabel = (ply: number, san: string) => `${Math.ceil(ply / 2)}${ply % 2 === 1 ? '.' : '...'} ${san}`
+
+/** A UCI line from `fen` in SAN, stopping at the first move that doesn't parse. */
+export function pvToSan(fen: string, pv: string[], max = 10): string[] {
+  const c = new Chess(fen)
+  const out: string[] = []
+  for (const u of pv.slice(0, max)) {
+    try {
+      out.push(c.move(parseUci(u)).san)
+    } catch {
+      break
+    }
+  }
+  return out
 }
