@@ -13,7 +13,9 @@ export function swipeDirection(dx: number, dy: number, ms: number): 'left' | 'ri
  */
 export function useSwipe(ref: RefObject<HTMLElement | null>, onSwipe: (dir: 'left' | 'right') => void) {
   const cb = useRef(onSwipe)
-  cb.current = onSwipe
+  useEffect(() => {
+    cb.current = onSwipe
+  })
   useEffect(() => {
     const el = ref.current
     if (!el) return
