@@ -43,11 +43,12 @@ Win-probability and accuracy formulas follow [lichess](https://github.com/liches
 
 Piece sets that lila lists under non-commercial or "freeware" terms are deliberately not included.
 
-## Sounds (`public/sounds`, from lila)
+## Sounds (`public/sounds`)
 
 | Set | Author | License |
 | --- | --- | --- |
 | sfx, piano, nes, futuristic | [Enigmahack](https://github.com/Enigmahack) | AGPLv3+ |
+| recorded (move, capture, castle) | [PyChess](https://github.com/pychess/pychess) (`sounds/mov2.wav`, `capture2.wav`, `castle.wav`; trimmed, gated and levelled) | GPLv3 |
 
 The Wood, Felt and Marble sets are synthesised in the browser (`src/theme/synth.ts`) and use no recordings.
 

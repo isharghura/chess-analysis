@@ -34,7 +34,8 @@ export const PIECE_SETS: { id: string; name: string; license: string }[] = [
 ]
 
 export const SOUND_SETS: { id: string; name: string; note?: string }[] = [
-  { id: 'wood', name: 'Wood', note: 'Wooden pieces on a wooden board' },
+  { id: 'recorded', name: 'Recorded', note: 'Real wooden pieces, recorded by the PyChess project' },
+  { id: 'wood', name: 'Wood', note: 'Wooden pieces on a wooden board (synthesised)' },
   { id: 'soft', name: 'Felt', note: 'Softer and quieter, felt-bottomed pieces' },
   { id: 'crisp', name: 'Marble', note: 'Bright and sharp, like a stone board' },
   { id: 'sfx', name: 'SFX' },
