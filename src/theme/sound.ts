@@ -13,21 +13,28 @@ export type SoundName =
   | 'victory'
   | 'defeat'
   | 'draw'
+  | 'lowTime'
 
-/** lichess's SFX set (public/sounds). It has no castle or promotion sound, so those use Move. */
-const FILES: Record<SoundName, string> = {
+/**
+ * lichess's SFX set (public/sounds), mapped the way lichess maps it: checkmate
+ * plays Check and correct plays GenericNotify. It has no castle or promotion
+ * sound, so those use Move. Its Error and OutOfBound are links to lichess's
+ * non-free standard set, so `error` has no sound.
+ */
+const FILES: Record<SoundName, string | null> = {
   move: 'Move',
   capture: 'Capture',
   check: 'Check',
   castle: 'Move',
   promote: 'Move',
-  gameEnd: 'Checkmate',
-  error: 'Error',
-  correct: 'Confirmation',
+  gameEnd: 'Check',
+  error: null,
+  correct: 'GenericNotify',
   notify: 'GenericNotify',
   victory: 'Victory',
   defeat: 'Defeat',
   draw: 'Draw',
+  lowTime: 'LowTime',
 }
 
 let ctx: AudioContext | null = null
@@ -71,11 +78,12 @@ export function preloadSounds() {
 
 export async function playSound(name: SoundName) {
   const { volume } = useSettings.getState()
-  if (volume <= 0) return
+  const file = FILES[name]
+  if (volume <= 0 || !file) return
   const { ctx, master } = audio()
   if (ctx.state === 'suspended') await ctx.resume().catch(() => {})
   master.gain.value = volume
-  const buffer = await load(FILES[name])
+  const buffer = await load(file)
   if (!buffer) return
   const src = ctx.createBufferSource()
   src.buffer = buffer
