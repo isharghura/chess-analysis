@@ -81,7 +81,7 @@ export default function SettingsPage() {
                 key={f}
                 onClick={() => s.set({ engine: f })}
                 className={`rounded-lg p-3 text-left ring-1 ${
-                  s.engine === f ? 'bg-[#81b64c]/15 ring-[#81b64c]' : 'ring-black/10 hover:bg-black/5 dark:ring-white/10 dark:hover:bg-white/5'
+                  s.engine === f ? 'bg-accent/15 ring-accent' : 'ring-black/10 hover:bg-black/5 dark:ring-white/10 dark:hover:bg-white/5'
                 }`}
               >
                 <div className="text-sm font-semibold">{info.label}</div>
@@ -97,7 +97,7 @@ export default function SettingsPage() {
               <button
                 key={d.depth}
                 onClick={() => s.set({ reviewDepth: d.depth })}
-                className={`btn px-2.5 ${s.reviewDepth === d.depth ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+                className={`btn px-2.5 ${s.reviewDepth === d.depth ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
               >
                 {d.label} <span className="opacity-70">{d.depth}</span>
               </button>
@@ -175,7 +175,7 @@ export default function SettingsPage() {
             <button
               key={t.id}
               onClick={() => s.set({ boardTheme: t.id })}
-              className={`overflow-hidden rounded-lg ring-2 ${s.boardTheme === t.id ? 'ring-[#81b64c]' : 'ring-transparent'}`}
+              className={`overflow-hidden rounded-lg ring-2 ${s.boardTheme === t.id ? 'ring-accent' : 'ring-transparent'}`}
             >
               <div className="aspect-square w-full" style={{ backgroundImage: boardSvg(t.light, t.dark), backgroundSize: '200%' }} />
               <div className="py-1 text-xs">{t.name}</div>
@@ -188,7 +188,7 @@ export default function SettingsPage() {
               key={p.id}
               onClick={() => s.set({ pieceSet: p.id })}
               title={p.license}
-              className={`rounded-lg p-2 ring-2 ${s.pieceSet === p.id ? 'ring-[#81b64c]' : 'ring-black/5 dark:ring-white/5'}`}
+              className={`rounded-lg p-2 ring-2 ${s.pieceSet === p.id ? 'ring-accent' : 'ring-black/5 dark:ring-white/5'}`}
               style={{ background: 'var(--board-light)' }}
             >
               <div className="flex justify-center">
@@ -228,7 +228,7 @@ export default function SettingsPage() {
                   setTimeout(() => playSound('capture', set.id), 380)
                 }, 0)
               }}
-              className={`btn ${s.soundSet === set.id ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+              className={`btn ${s.soundSet === set.id ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
             >
               {set.name}
             </button>
@@ -261,7 +261,7 @@ export default function SettingsPage() {
               <button
                 key={m}
                 onClick={() => s.set({ achievementPopups: m })}
-                className={`btn capitalize ${s.achievementPopups === m ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+                className={`btn capitalize ${s.achievementPopups === m ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
               >
                 {m}
               </button>
@@ -277,7 +277,7 @@ export default function SettingsPage() {
               <button
                 key={t}
                 onClick={() => s.set({ uiTheme: t })}
-                className={`btn capitalize ${s.uiTheme === t ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+                className={`btn capitalize ${s.uiTheme === t ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
               >
                 {t}
               </button>
@@ -376,7 +376,7 @@ function HumanMovesSettings() {
             key={m}
             onClick={() => s.set({ maiaModel: m })}
             className={`rounded-lg p-3 text-left ring-1 ${
-              s.maiaModel === m ? 'bg-[#81b64c]/15 ring-[#81b64c]' : 'ring-black/10 hover:bg-black/5 dark:ring-white/10 dark:hover:bg-white/5'
+              s.maiaModel === m ? 'bg-accent/15 ring-accent' : 'ring-black/10 hover:bg-black/5 dark:ring-white/10 dark:hover:bg-white/5'
             }`}
           >
             <div className="text-sm font-semibold">{MAIA_MODELS[m].label}</div>

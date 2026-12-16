@@ -60,7 +60,7 @@ export default function ReviewPage() {
     return (
       <div className="p-8">
         Game not found.{' '}
-        <Link className="text-[#81b64c] underline" to="/games">
+        <Link className="text-accent underline" to="/games">
           Back to games
         </Link>
       </div>
@@ -414,7 +414,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-[#81b64c]' : 'text-stone-500'}`}
+              className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-accent' : 'text-stone-500'}`}
             >
               {t === 'coach' && <GraduationCap size={15} aria-hidden />}
               {t === 'review' ? 'Game Review' : t === 'moves' ? 'Moves' : 'Coach'}
@@ -437,7 +437,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-                <div className="h-full bg-[#81b64c] transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                <div className="h-full bg-accent transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
               </div>
               <LoadingQuip />
               <div className="text-xs text-stone-500">
@@ -512,7 +512,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                   <button
                     key={i}
                     onClick={() => setVariation({ ...variation, idx: i + 1 })}
-                    className={`rounded px-1 ${i + 1 === variation.idx ? 'bg-[#81b64c]/30' : ''}`}
+                    className={`rounded px-1 ${i + 1 === variation.idx ? 'bg-accent/30' : ''}`}
                   >
                     {m.san}
                   </button>
@@ -613,7 +613,7 @@ function PlayerBar(props: { game: GameRecord; color: 'w' | 'b'; clock: number | 
     <div className="flex items-center justify-between gap-2 px-1 text-sm">
       <div className="flex min-w-0 items-center gap-2">
         <span className={`h-4 w-4 shrink-0 rounded-sm ring-1 ring-black/20 ${props.color === 'w' ? 'bg-white' : 'bg-stone-800'}`} />
-        <span className={`truncate font-semibold ${isUser ? 'text-[#81b64c]' : ''}`}>{p.name}</span>
+        <span className={`truncate font-semibold ${isUser ? 'text-accent' : ''}`}>{p.name}</span>
         {p.rating && <span className="text-stone-500">({p.rating})</span>}
         {props.accuracy != null && <span className="chip bg-black/5 dark:bg-white/10">{pct(props.accuracy)}%</span>}
       </div>

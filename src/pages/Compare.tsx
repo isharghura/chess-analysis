@@ -120,7 +120,7 @@ export default function Compare() {
           </div>
           {myGames.length === 0 && accounts.length === 0 ? (
             <div className="card p-10 text-center text-stone-500">
-              <Link to="/" className="text-[#81b64c] underline">
+              <Link to="/" className="text-accent underline">
                 Import your own games
               </Link>{' '}
               first, then compare.
@@ -328,7 +328,7 @@ function CompareBody(props: {
                 <button
                   key={t}
                   onClick={() => setRatingTc(t)}
-                  className={`chip capitalize ${tc === t ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+                  className={`chip capitalize ${tc === t ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
                 >
                   {t}
                 </button>

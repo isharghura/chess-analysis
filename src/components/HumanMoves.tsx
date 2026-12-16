@@ -65,7 +65,7 @@ export function HumanMoves(props: HumanMovesProps) {
           max={2800}
           step={100}
           aria-label="Custom rating"
-          className={`input w-20 px-2 py-0.5 text-xs ${typeof choice === 'number' && !PRESETS.includes(choice) ? 'ring-1 ring-[#81b64c]' : ''}`}
+          className={`input w-20 px-2 py-0.5 text-xs ${typeof choice === 'number' && !PRESETS.includes(choice) ? 'ring-1 ring-accent' : ''}`}
           value={custom}
           onChange={(e) => {
             const r = Math.max(600, Math.min(2800, Number(e.target.value) || 1500))

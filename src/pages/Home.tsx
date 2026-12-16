@@ -60,7 +60,7 @@ export default function Home() {
               type="button"
               key={p}
               onClick={() => setPlatform(p)}
-              className={`btn flex-1 py-2 ${platform === p ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+              className={`btn flex-1 py-2 ${platform === p ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
             >
               {p === 'chesscom' ? 'chess.com' : 'lichess'}
             </button>
@@ -130,7 +130,7 @@ export default function Home() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Recent games</h2>
-            <Link to="/games" className="text-sm text-[#81b64c] hover:underline">
+            <Link to="/games" className="text-sm text-accent hover:underline">
               All games →
             </Link>
           </div>

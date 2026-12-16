@@ -53,7 +53,7 @@ export default function Games() {
       {games.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">
           No games yet.{' '}
-          <Link to="/" className="text-[#81b64c] underline">
+          <Link to="/" className="text-accent underline">
             Import your games
           </Link>
         </div>

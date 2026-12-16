@@ -66,7 +66,7 @@ export default function Stats() {
     return (
       <div className="mx-auto max-w-xl p-10 text-center text-stone-500">
         No games yet.{' '}
-        <Link to="/" className="text-[#81b64c] underline">
+        <Link to="/" className="text-accent underline">
           Import your games
         </Link>{' '}
         to see your stats.
@@ -184,7 +184,7 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
                   <button
                     key={t}
                     onClick={() => setRatingTc(t)}
-                    className={`chip flex items-center gap-1 capitalize ${tc === t ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+                    className={`chip flex items-center gap-1 capitalize ${tc === t ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
                   >
                     <Icon size={12} aria-hidden />
                     {t}
@@ -342,7 +342,7 @@ function OpeningsSection({ openings, games }: { openings: OpeningRow[]; games: G
             icon={BookOpen}
             title={`Openings as ${color === 'white' ? 'White' : 'Black'}`}
             action={
-              <button className="text-xs text-[#81b64c] hover:underline" onClick={() => setExplore({ color })}>
+              <button className="text-xs text-accent hover:underline" onClick={() => setExplore({ color })}>
                 Explore your moves →
               </button>
             }
@@ -433,10 +433,10 @@ function OpeningTable(props: {
                         </div>
                       ))}
                     <div className="flex gap-3 pt-1 text-xs">
-                      <button className="text-[#81b64c] hover:underline" onClick={() => onExplore(r.name)}>
+                      <button className="text-accent hover:underline" onClick={() => onExplore(r.name)}>
                         Explore moves
                       </button>
-                      <Link className="text-[#81b64c] hover:underline" to={`/puzzles?opening=${encodeURIComponent(r.name)}`}>
+                      <Link className="text-accent hover:underline" to={`/puzzles?opening=${encodeURIComponent(r.name)}`}>
                         Train this opening
                       </Link>
                     </div>

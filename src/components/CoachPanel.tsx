@@ -52,7 +52,7 @@ export function CoachPanel(props: {
         />
         <span className="text-stone-500">{status === 'ready' ? 'Coach connected' : status === 'connecting' ? 'Connecting…' : 'Coach offline'}</span>
         <label className="ml-auto flex cursor-pointer items-center gap-1.5" title="Comment on important moves as you step through the game">
-          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-[#81b64c]" />
+          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-accent" />
           Live coaching
         </label>
         {msgs.length > 0 && (
@@ -127,7 +127,7 @@ export function CoachPanel(props: {
             }}
             placeholder={`Ask about the position ${props.where}`}
             disabled={status !== 'ready'}
-            className="max-h-32 min-h-[38px] flex-1 resize-none rounded-lg border border-black/10 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#81b64c] dark:border-white/10"
+            className="max-h-32 min-h-[38px] flex-1 resize-none rounded-lg border border-black/10 bg-transparent px-3 py-2 text-sm outline-none focus:border-accent dark:border-white/10"
           />
           {busy ? (
             <button type="button" onClick={stop} className="btn-ghost h-[38px] w-[38px] !p-0" title="Stop">
@@ -146,7 +146,7 @@ export function CoachPanel(props: {
 
 function CoachAvatar() {
   return (
-    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#81b64c] text-white">
+    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-ink">
       <GraduationCap size={16} aria-hidden />
     </div>
   )
@@ -161,7 +161,7 @@ function Message({ m }: { m: ChatMsg }) {
         <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
       </div>
     ) : (
-      <div className="ml-8 rounded-xl rounded-br-sm bg-[#81b64c]/15 px-3 py-2 text-sm">{m.text}</div>
+      <div className="ml-8 rounded-xl rounded-br-sm bg-accent/15 px-3 py-2 text-sm">{m.text}</div>
     )
   return (
     <div className="flex items-start gap-2.5">
@@ -245,7 +245,7 @@ function PairCard({ error }: { error: string | null }) {
           <Step n={1} />
           <div className="min-w-0 flex-1 space-y-1.5">
             <div>
-              Install <a className="text-[#81b64c] underline" href="https://claude.com/claude-code" target="_blank" rel="noreferrer">Claude Code</a> and log in (skip if you have it).
+              Install <a className="text-accent underline" href="https://claude.com/claude-code" target="_blank" rel="noreferrer">Claude Code</a> and log in (skip if you have it).
             </div>
           </div>
         </li>
@@ -273,7 +273,7 @@ function PairCard({ error }: { error: string | null }) {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="ABCD-EFGH-JKLM"
-                className="min-w-0 flex-1 rounded-lg border border-black/10 bg-transparent px-3 py-1.5 font-mono uppercase tracking-wider outline-none focus:border-[#81b64c] dark:border-white/10"
+                className="min-w-0 flex-1 rounded-lg border border-black/10 bg-transparent px-3 py-1.5 font-mono uppercase tracking-wider outline-none focus:border-accent dark:border-white/10"
               />
               <button className="btn-primary" disabled={!code.trim()}>
                 Connect

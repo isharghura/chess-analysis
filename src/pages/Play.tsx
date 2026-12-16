@@ -357,7 +357,7 @@ function SetupPanel(props: { setup: Setup; onChange: (s: Setup) => void; onStart
             <button
               key={c}
               onClick={() => set({ color: c })}
-              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm capitalize ${setup.color === c ? 'border-[#81b64c] bg-[#81b64c]/10' : 'border-black/10 dark:border-white/10'}`}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm capitalize ${setup.color === c ? 'border-accent bg-accent/10' : 'border-black/10 dark:border-white/10'}`}
             >
               <span
                 className={`h-3.5 w-3.5 rounded-sm ring-1 ring-black/30 ${c === 'white' ? 'bg-white' : c === 'black' ? 'bg-stone-800' : 'bg-gradient-to-r from-white from-50% to-stone-800 to-50%'}`}
@@ -374,7 +374,7 @@ function SetupPanel(props: { setup: Setup; onChange: (s: Setup) => void; onStart
             <button
               key={t.id}
               onClick={() => set({ tc: t.id })}
-              className={`rounded-lg border py-1.5 text-sm ${setup.tc === t.id ? 'border-[#81b64c] bg-[#81b64c]/10' : 'border-black/10 dark:border-white/10'}`}
+              className={`rounded-lg border py-1.5 text-sm ${setup.tc === t.id ? 'border-accent bg-accent/10' : 'border-black/10 dark:border-white/10'}`}
             >
               {t.label}
             </button>

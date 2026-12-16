@@ -22,7 +22,7 @@ export function EngineLines(props: {
         <span>{props.label ?? 'Engine'}</span>
         <span>
           {props.depth ? `depth ${props.depth}` : ''}
-          {props.running && <span className="ml-2 inline-block h-2 w-2 animate-pulse rounded-full bg-[#81b64c]" />}
+          {props.running && <span className="ml-2 inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />}
         </span>
       </div>
       {props.lines.length === 0 && <div className="text-xs text-stone-500">Thinking…</div>}
