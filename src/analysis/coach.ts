@@ -68,7 +68,7 @@ export function coachText(c: CoachInput): string {
     case 'great':
       return `${c.san}! The only good move here.`
     case 'best':
-      return c.mateAfter && c.mateAfter > 0 ? `${c.san} is best — mate in ${c.mateAfter}.` : `${c.san} is the best move.`
+      return c.mateAfter && c.mateAfter > 0 ? `${c.san} is best: mate in ${c.mateAfter}.` : `${c.san} is the best move.`
     case 'excellent':
       return `${c.san} is excellent.`
     case 'good':

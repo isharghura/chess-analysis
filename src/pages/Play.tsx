@@ -264,10 +264,7 @@ export default function PlayPage() {
           <SetupPanel setup={setup} onChange={setSetup} onStart={() => start(setup)} loading={loading} myRating={myRating} />
         ) : (
           <>
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#9b6fd6]/15 text-[#9b6fd6]">
-                <Bot size={22} />
-              </div>
+            <div>
               <div>
                 <div className="font-semibold">Maia bot · {game.botRating}</div>
                 <div className="text-xs text-stone-500">
@@ -327,10 +324,7 @@ function SetupPanel(props: { setup: Setup; onChange: (s: Setup) => void; onStart
   const set = (p: Partial<Setup>) => props.onChange({ ...setup, ...p })
   return (
     <>
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#9b6fd6]/15 text-[#9b6fd6]">
-          <Bot size={24} />
-        </div>
+      <div>
         <div>
           <div className="text-lg font-bold">Play a human-like bot</div>
           <div className="text-xs text-stone-500">Maia plays the moves real players at a rating tend to play, mistakes included.</div>

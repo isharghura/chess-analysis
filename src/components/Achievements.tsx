@@ -1,7 +1,6 @@
 import {
   Book,
   Bot,
-  CalendarRange,
   Crown,
   Flame,
   Gem,
@@ -104,7 +103,7 @@ export function AchievementsCard({ list }: { list: Achievement[] }) {
       .sort((a, b) => (b.progress ? b.progress.value / b.progress.goal : 0) - (a.progress ? a.progress.value / a.progress.goal : 0)),
   ]
   return (
-    <Card title="Achievements" icon={Trophy} note={`${unlocked.length} of ${list.length} earned`}>
+    <Card title="Achievements" note={`${unlocked.length} of ${list.length} earned`}>
       <div className="mb-3 h-2 overflow-hidden rounded-full bg-black/5 dark:bg-white/5">
         <div className="h-full rounded-full bg-[#e0b13a]" style={{ width: `${(unlocked.length / list.length) * 100}%` }} />
       </div>
@@ -202,7 +201,6 @@ export function WeeklyReportCard({ r, onPrev, onNext, canNext }: { r: WeekReport
   return (
     <Card
       title="Your week"
-      icon={CalendarRange}
       note={`${fmt(r.start)} – ${fmt(r.end - 1)}`}
       action={
         <div className="flex gap-1 text-sm">
@@ -228,7 +226,7 @@ export function WeeklyReportCard({ r, onPrev, onNext, canNext }: { r: WeekReport
               <Delta now={r.score} before={r.prev.score} suffix="%" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-sm">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
             <Stat label="Accuracy" value={pct(r.accuracy)} sub={<Delta now={r.accuracy} before={r.prev.accuracy} />} />
             <Stat
               label={r.rating ? `${r.rating.timeClass} rating` : 'Rating'}
@@ -252,12 +250,12 @@ export function WeeklyReportCard({ r, onPrev, onNext, canNext }: { r: WeekReport
           {r.bestMove ? (
             <Link
               to={`/review/${encodeURIComponent(r.bestMove.gameId)}?ply=${r.bestMove.ply}`}
-              className="flex items-center gap-3 rounded-xl p-2 hover:bg-black/5 dark:hover:bg-white/5"
+              className="flex items-center gap-3 rounded-lg p-2 hover:bg-black/5 dark:hover:bg-white/5"
               title="See it in the review"
             >
               <MiniBoard fen={r.bestMove.fenBefore} size={96} orientation={r.bestMove.fenBefore.split(' ')[1] === 'w' ? 'white' : 'black'} arrow={r.bestMove.uci} />
               <div className="min-w-0 text-sm">
-                <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">Move of the week</div>
+                <div className="text-xs text-stone-500">Move of the week</div>
                 <div className="flex items-center gap-1.5 text-lg font-bold">
                   <ClassIcon cls={r.bestMove.cls} size={20} />
                   {Math.ceil(r.bestMove.ply / 2)}
@@ -273,7 +271,7 @@ export function WeeklyReportCard({ r, onPrev, onNext, canNext }: { r: WeekReport
           )}
           {r.badges.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 md:col-span-3">
-              <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">Badges earned</span>
+              <span className="text-xs text-stone-500">Badges earned</span>
               {r.badges.map((a) => (
                 <span key={a.id} className="flex items-center gap-1.5 rounded-full bg-black/5 py-0.5 pl-0.5 pr-2.5 text-xs font-medium dark:bg-white/5">
                   <Badge a={a} size={22} /> {a.name}
@@ -289,9 +287,9 @@ export function WeeklyReportCard({ r, onPrev, onNext, canNext }: { r: WeekReport
 
 function Stat(props: { label: string; value: string; sub?: React.ReactNode }) {
   return (
-    <div className="rounded-lg bg-black/[0.03] p-2 dark:bg-white/[0.04]">
-      <div className="text-[11px] capitalize text-stone-500">{props.label}</div>
-      <div className="text-lg font-bold capitalize tabular-nums">{props.value}</div>
+    <div>
+      <div className="text-xs text-stone-500 first-letter:uppercase">{props.label}</div>
+      <div className="text-xl font-semibold capitalize tabular-nums">{props.value}</div>
       {props.sub}
     </div>
   )

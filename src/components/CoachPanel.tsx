@@ -1,15 +1,15 @@
-import { ArrowUp, Check, ClipboardCopy, Eye, GraduationCap, Loader2, PenLine, RotateCcw, Sparkles, Square, Terminal, Unplug, Zap } from 'lucide-react'
+import { ArrowUp, Check, ClipboardCopy, Loader2, RotateCcw, Square, Terminal, Unplug } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ask, pair, resetThread, retry, setLive, stop, unpair, useCoach, useCoachLink, type ChatMsg } from '../coach/client'
 import type { BoardToolName } from '../coach/protocol'
 import { scrollWithin } from '../lib/scroll'
 
-const TOOL_NOTE: Partial<Record<BoardToolName, { icon: typeof PenLine; text: string }>> = {
-  draw: { icon: PenLine, text: 'Drew on the board' },
-  play_line: { icon: Eye, text: 'Showed a line' },
-  goto_ply: { icon: Eye, text: 'Moved the board' },
-  analyse: { icon: Zap, text: 'Asked Stockfish' },
-  human_moves: { icon: Sparkles, text: 'Checked human moves' },
+const TOOL_NOTE: Partial<Record<BoardToolName, string>> = {
+  draw: 'drew on the board',
+  play_line: 'showed a line',
+  goto_ply: 'moved the board',
+  analyse: 'asked Stockfish',
+  human_moves: 'checked human moves',
 }
 
 const NO_MSGS: ChatMsg[] = []
@@ -101,23 +101,15 @@ export function CoachPanel(props: {
       ) : (
         <div className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           {msgs.length === 0 && agentMode && (
-            <div className="flex items-start gap-2.5 text-sm text-stone-500">
-              <CoachAvatar />
-              <p className="pt-1">
-                Ask your agent in its own chat. It can find your games, open them, read their reviews and draw on this board. Notes it leaves for you show up here.
-              </p>
-            </div>
+            <p className="text-sm text-stone-500">
+              Ask your agent in its own chat. It can find your games, open them, read their reviews and draw on this board. Notes it leaves for you show up here.
+            </p>
           )}
           {msgs.length === 0 && !agentMode && (
-            <div className="space-y-3 text-sm text-stone-500">
-              <div className="flex items-start gap-2.5">
-                <CoachAvatar />
-                <p className="pt-1">
-                  Ask me about any move. I’ll explain it and draw on the board. Turn on <b>Live coaching</b> and I’ll comment on the important moves as you step
-                  through the game.
-                </p>
-              </div>
-            </div>
+            <p className="text-sm text-stone-500">
+              Ask me about any move. I’ll explain it and draw on the board. Turn on <b>Live coaching</b> and I’ll comment on the important moves as you step
+              through the game.
+            </p>
           )}
           {msgs.map((m) => (
             <Message key={m.id} m={m} />
@@ -181,14 +173,6 @@ export function CoachPanel(props: {
   )
 }
 
-function CoachAvatar() {
-  return (
-    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-ink">
-      <GraduationCap size={16} aria-hidden />
-    </div>
-  )
-}
-
 function Message({ m }: { m: ChatMsg }) {
   if (m.role === 'user')
     return m.live ? (
@@ -198,25 +182,13 @@ function Message({ m }: { m: ChatMsg }) {
         <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
       </div>
     ) : (
-      <div className="ml-8 rounded-xl rounded-br-sm bg-accent/15 px-3 py-2 text-sm">{m.text}</div>
+      <div className="ml-8 rounded-lg bg-black/5 px-3 py-2 text-sm dark:bg-white/5">{m.text}</div>
     )
+  const notes = m.tools.map((t) => TOOL_NOTE[t]).filter(Boolean)
   return (
-    <div className="flex items-start gap-2.5">
-      <CoachAvatar />
-      <div className="min-w-0 flex-1 space-y-1.5 pt-0.5 text-sm">
-        {m.tools.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {m.tools.map((t) => {
-              const note = TOOL_NOTE[t]
-              if (!note) return null
-              return (
-                <span key={t} className="inline-flex items-center gap-1 rounded-full bg-[#9b6fd6]/15 px-2 py-0.5 text-[11px] text-[#7d55b8] dark:text-[#c4a6ee]">
-                  <note.icon size={11} aria-hidden /> {note.text}
-                </span>
-              )
-            })}
-          </div>
-        )}
+    <div className="space-y-1.5 text-sm">
+      {notes.length > 0 && <div className="text-xs italic text-stone-500">Coach {notes.join(', ')}</div>}
+      <div className="min-w-0 space-y-1.5">
         {m.text ? <Markdown text={m.text} /> : m.pending ? <Loader2 size={16} className="animate-spin text-stone-400" /> : null}
         {m.pending && m.text && <span className="inline-block h-3.5 w-1.5 animate-pulse bg-stone-400 align-middle" />}
         {m.error && <div className="rounded-md bg-[var(--loss)]/10 px-2 py-1 text-xs text-[var(--loss)]">{m.error}</div>}
@@ -329,12 +301,9 @@ function PairCard({ error, prompt }: { error: string | null; prompt: () => strin
         </div>
         <CopyForAi prompt={prompt} />
       </div>
-      <div className="flex items-center gap-3">
-        <CoachAvatar />
-        <div>
-          <div className="font-semibold">Your own chess coach</div>
-          <div className="text-xs text-stone-500">Runs on your computer with your own AI. No API key.</div>
-        </div>
+      <div>
+        <div className="font-semibold">Your own chess coach</div>
+        <div className="text-xs text-stone-500">Runs on your computer with your own AI. No API key.</div>
       </div>
 
       <section className="space-y-2">

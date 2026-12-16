@@ -41,7 +41,7 @@ export function ReviewSummary(props: {
         <div />
         <PlayerHead player={game.black} side="b" you={game.userColor === 'black'} />
         <AccuracyRing value={summary.accuracy.white} side="w" />
-        <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-stone-500">Accuracy</div>
+        <div className="text-center text-xs text-stone-500">Accuracy</div>
         <AccuracyRing value={summary.accuracy.black} side="b" />
       </div>
 
@@ -102,7 +102,7 @@ export function ReviewSummary(props: {
 
       {summary.keyMoments.length > 0 && (
         <div>
-          <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-stone-500">Key moments</div>
+          <div className="mb-1.5 text-sm font-semibold">Key moments</div>
           <div className="flex flex-wrap gap-1.5">
             {summary.keyMoments.map((p) => {
               const m = moves[p - 1]
