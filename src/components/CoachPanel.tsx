@@ -13,6 +13,7 @@ const TOOL_NOTE: Partial<Record<BoardToolName, { icon: typeof PenLine; text: str
 }
 
 const NO_MSGS: ChatMsg[] = []
+const AGENT_SETUP_URL = 'https://github.com/isharghura/eloholic#use-your-own-agent'
 
 const QUICK = ['Why was this move bad?', 'What’s the plan here?', 'What should I have played?', 'What should I study from this game?', 'What’s my playstyle?']
 
@@ -31,6 +32,10 @@ export function CoachPanel(props: {
   const msgs = useCoach((s) => s.threads[props.thread] ?? NO_MSGS)
   const busy = useCoach((s) => s.busy)
   const live = useCoach((s) => s.live)
+  const chat = useCoach((s) => s.chat)
+  const mcp = useCoach((s) => s.mcp)
+  /** Connected to the user's own agent: it talks in its own chat, not here. */
+  const agentMode = status === 'ready' && !chat
   const [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
 
@@ -53,11 +58,16 @@ export function CoachPanel(props: {
           className={`h-2 w-2 rounded-full ${status === 'ready' ? 'bg-[var(--win)]' : status === 'connecting' ? 'animate-pulse bg-amber-500' : 'bg-[var(--loss)]'}`}
           aria-hidden
         />
-        <span className="text-stone-500">{status === 'ready' ? 'Coach connected' : status === 'connecting' ? 'Connecting…' : 'Coach offline'}</span>
-        <label className="ml-auto mr-1 flex cursor-pointer items-center gap-1.5" title="Comment on important moves as you step through the game">
-          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-accent" />
-          Live coaching
-        </label>
+        <span className="text-stone-500">
+          {agentMode ? 'Your agent is connected' : status === 'ready' ? 'Coach connected' : status === 'connecting' ? 'Connecting…' : 'Coach offline'}
+        </span>
+        <span className="ml-auto" />
+        {!agentMode && (
+          <label className="mr-1 flex cursor-pointer items-center gap-1.5" title="Comment on important moves as you step through the game">
+            <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-accent" />
+            Live coaching
+          </label>
+        )}
         <CopyForAi prompt={props.prompt} compact />
         {msgs.length > 0 && (
           <button className="text-stone-500 hover:text-stone-900 dark:hover:text-stone-100" title="New conversation" onClick={() => resetThread(props.thread)}>
@@ -72,9 +82,9 @@ export function CoachPanel(props: {
             <Unplug size={16} /> Can’t reach the coach
           </div>
           <p className="text-stone-600 dark:text-stone-300">
-            Start it in the project folder, then retry:
+            Start <code className="font-mono">npm run coach</code> in the app's folder, or open your agent with the Eloholic MCP server. This page reconnects on its
+            own.
           </p>
-          <pre className="rounded bg-black/80 px-3 py-2 font-mono text-xs text-stone-100">npm run coach</pre>
           <div className="flex gap-2">
             <button className="btn-primary" onClick={retry}>
               Retry
@@ -90,7 +100,15 @@ export function CoachPanel(props: {
         </div>
       ) : (
         <div className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          {msgs.length === 0 && (
+          {msgs.length === 0 && agentMode && (
+            <div className="flex items-start gap-2.5 text-sm text-stone-500">
+              <CoachAvatar />
+              <p className="pt-1">
+                Ask your agent in its own chat. It can find your games, open them, read their reviews and draw on this board. Notes it leaves for you show up here.
+              </p>
+            </div>
+          )}
+          {msgs.length === 0 && !agentMode && (
             <div className="space-y-3 text-sm text-stone-500">
               <div className="flex items-start gap-2.5">
                 <CoachAvatar />
@@ -108,6 +126,16 @@ export function CoachPanel(props: {
         </div>
       )}
 
+      {agentMode ? (
+        <div className="space-y-1.5 border-t border-black/5 p-3 text-xs text-stone-500 dark:border-white/5">
+          <div>
+            Chatting here needs Claude Code and <code className="font-mono">npm run coach</code>. To connect another agent, add this MCP server to it:
+          </div>
+          {mcp && (
+            <input className="input w-full font-mono text-[11px]" readOnly value={mcp} onFocus={(e) => e.currentTarget.select()} aria-label="MCP server command" />
+          )}
+        </div>
+      ) : (
       <div className="border-t border-black/5 p-3 dark:border-white/5">
         <div className="mb-2 flex flex-wrap gap-1">
           {QUICK.map((q) => (
@@ -148,6 +176,7 @@ export function CoachPanel(props: {
           )}
         </form>
       </div>
+      )}
     </div>
   )
 }
@@ -304,59 +333,83 @@ function PairCard({ error, prompt }: { error: string | null; prompt: () => strin
         <CoachAvatar />
         <div>
           <div className="font-semibold">Your own chess coach</div>
-          <div className="text-xs text-stone-500">Powered by Claude Code on your computer</div>
+          <div className="text-xs text-stone-500">Runs on your computer with your own AI. No API key.</div>
         </div>
       </div>
-      <p className="text-stone-600 dark:text-stone-300">
-        The coach runs through Claude Code with your own Claude plan. No API key is needed. It can only look at and draw on this board: it has no access to your
-        files or terminal.
-      </p>
-      <ol className="space-y-3">
-        <li className="flex gap-2">
-          <Step n={1} />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div>
+
+      <section className="space-y-2">
+        <div className="font-semibold">With your own agent</div>
+        <p className="text-stone-600 dark:text-stone-300">
+          Codex, Gemini CLI, OpenCode, Cursor, Claude Code or any agent with MCP. Talk to it and it uses this app for you: it finds your games, opens them and
+          draws on the board.
+        </p>
+        <ol className="space-y-2">
+          <li className="flex gap-2">
+            <Step n={1} />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div>
+                Add this MCP server to your agent (
+                <a className="text-accent underline" href={AGENT_SETUP_URL} target="_blank" rel="noreferrer">
+                  setup for each agent
+                </a>
+                ):
+              </div>
+              <pre className="overflow-x-auto rounded bg-black/80 px-3 py-2 font-mono text-xs text-stone-100">node /path/to/eloholic/coach/board-mcp.ts</pre>
+            </div>
+          </li>
+          <li className="flex gap-2">
+            <Step n={2} />
+            <div className="min-w-0 flex-1">Ask it something, like “open my last loss and show me where it went wrong”. The first time, it gives you a pairing code.</div>
+          </li>
+        </ol>
+      </section>
+
+      <section className="space-y-2">
+        <div className="font-semibold">Or chat right here with Claude Code</div>
+        <ol className="space-y-2">
+          <li className="flex gap-2">
+            <Step n={1} />
+            <div className="min-w-0 flex-1">
               Install <a className="text-accent underline" href="https://claude.com/claude-code" target="_blank" rel="noreferrer">Claude Code</a> and log in (skip if you have it).
             </div>
-          </div>
-        </li>
-        <li className="flex gap-2">
-          <Step n={2} />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div>In the app's folder, run:</div>
-            <pre className="flex items-center gap-2 rounded bg-black/80 px-3 py-2 font-mono text-xs text-stone-100">
-              <Terminal size={12} aria-hidden /> npm run coach
-            </pre>
-          </div>
-        </li>
-        <li className="flex gap-2">
-          <Step n={3} />
-          <form
-            className="min-w-0 flex-1 space-y-1.5"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (code.trim()) pair(code)
-            }}
-          >
-            <div>Paste the pairing code it prints:</div>
-            <div className="flex gap-2">
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="ABCD-EFGH-JKLM"
-                className="min-w-0 flex-1 rounded-lg border border-black/10 bg-transparent px-3 py-1.5 font-mono uppercase tracking-wider outline-none focus:border-accent dark:border-white/10"
-              />
-              <button className="btn-primary" disabled={!code.trim()}>
-                Connect
-              </button>
+          </li>
+          <li className="flex gap-2">
+            <Step n={2} />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div>In the app's folder, run this. It prints a pairing code.</div>
+              <pre className="flex items-center gap-2 rounded bg-black/80 px-3 py-2 font-mono text-xs text-stone-100">
+                <Terminal size={12} aria-hidden /> npm run coach
+              </pre>
             </div>
-          </form>
-        </li>
-      </ol>
+          </li>
+        </ol>
+        <p className="text-xs text-stone-500">This coach uses your Claude plan. It can only look at and draw on this board: it has no access to your files or terminal.</p>
+      </section>
+
+      <form
+        className="space-y-1.5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (code.trim()) pair(code)
+        }}
+      >
+        <div className="font-semibold">Pairing code</div>
+        <div className="flex gap-2">
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="ABCD-EFGH-JKLM"
+            className="min-w-0 flex-1 rounded-lg border border-black/10 bg-transparent px-3 py-1.5 font-mono uppercase tracking-wider outline-none focus:border-accent dark:border-white/10"
+          />
+          <button className="btn-primary" disabled={!code.trim()}>
+            Connect
+          </button>
+        </div>
+      </form>
       {error && <div className="rounded-md bg-[var(--loss)]/10 p-2 text-xs text-[var(--loss)]">{error}</div>}
       <p className="text-xs text-stone-500">
         Safari may block the connection to your computer; use Chrome or Firefox. This works on the official site too. On your own hosted copy, start
-        the bridge with <code className="font-mono">COACH_ORIGINS=https://your-copy.pages.dev</code>.
+        the coach (or your agent) with <code className="font-mono">COACH_ORIGINS=https://your-copy.pages.dev</code>.
       </p>
     </div>
   )

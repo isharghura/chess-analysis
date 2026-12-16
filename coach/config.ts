@@ -20,6 +20,8 @@ export interface CoachConfig {
   port: number
   /** Conversation thread → Claude Code session id. */
   threads: Record<string, string>
+  /** An app has paired with this code before (so it will reconnect on its own). */
+  paired?: boolean
 }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -44,6 +46,7 @@ export function loadConfig(port: number): CoachConfig {
     secret: cfg.secret ?? randomBytes(32).toString('hex'),
     port,
     threads: cfg.threads ?? {},
+    paired: cfg.paired ?? false,
   }
   saveConfig(full)
   return full

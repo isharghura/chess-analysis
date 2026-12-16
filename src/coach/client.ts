@@ -9,8 +9,11 @@ import {
   type ServerMessage,
 } from './protocol'
 
-// Talks to the local coach bridge (`npm run coach`). The bridge runs Claude
-// Code on this computer, so the coach uses the user's own Claude login.
+// Talks to the local coach relay: `npm run coach` (which runs Claude Code for
+// the chat in this panel) or the Eloholic MCP server started by the user's
+// own agent. Either way the coach runs on the user's computer, with their
+// own login. Once paired, the app stays connected on every page, so an agent
+// can open games for the user.
 
 export interface ChatMsg {
   id: string
@@ -32,6 +35,10 @@ export type BoardHandlers = Partial<Record<BoardToolName, (args: Record<string, 
 interface CoachState {
   status: Status
   claude: string | null
+  /** In-app chat works (Claude Code). False when the coach is the user's own agent. */
+  chat: boolean
+  /** The command that starts the board MCP server, for connecting other agents. */
+  mcp: string | null
   error: string | null
   token: string
   live: boolean
@@ -46,6 +53,8 @@ const LIVE_KEY = 'coach-live'
 export const useCoach = create<CoachState>(() => ({
   status: localStorage.getItem(TOKEN_KEY) ? 'connecting' : 'unpaired',
   claude: null,
+  chat: true,
+  mcp: null,
   error: null,
   token: localStorage.getItem(TOKEN_KEY) ?? '',
   live: localStorage.getItem(LIVE_KEY) === '1',
@@ -56,7 +65,10 @@ export const useCoach = create<CoachState>(() => ({
 let ws: WebSocket | null = null
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 let users = 0
-let boards: BoardHandlers[] = []
+/** Reconnect delay: short at first, then every 10 s (a relay started by an agent comes and goes with it). */
+let backoff = 2000
+let boards: { h: BoardHandlers; gameId?: string }[] = []
+let boardWaiters: (() => void)[] = []
 const turnThread = new Map<string, string>()
 // Profile tools do not need a board; they are provided once, app-wide.
 let globalHandlers: BoardHandlers = {}
@@ -93,7 +105,8 @@ function connect() {
     if (busy) finishTurn(busy, 'The coach bridge disconnected.')
     if (get().status !== 'denied') {
       set({ status: get().token ? 'offline' : 'unpaired' })
-      if (users > 0) retryTimer = setTimeout(connect, 4000)
+      if (users > 0) retryTimer = setTimeout(connect, backoff)
+      backoff = Math.min(10_000, backoff * 2)
     }
   }
 }
@@ -101,7 +114,8 @@ function connect() {
 function onServer(m: ServerMessage) {
   switch (m.type) {
     case 'ready':
-      set({ status: 'ready', claude: m.claude, error: null })
+      backoff = 2000
+      set({ status: 'ready', claude: m.claude, chat: m.chat ?? true, mcp: m.mcp ?? null, error: null })
       break
     case 'denied':
       set({ status: 'denied', error: m.reason })
@@ -122,7 +136,7 @@ function onServer(m: ServerMessage) {
 }
 
 async function runTool(callId: string, name: BoardToolName, args: Record<string, unknown>) {
-  const board = boards.at(-1)
+  const board = boards.at(-1)?.h
   const fn = board?.[name] ?? globalHandlers[name]
   if (!fn) {
     post({ type: 'tool_result', callId, ok: false, error: 'No game is open on the board. Ask the student to open a game review.' })
@@ -163,6 +177,7 @@ export function useCoachLink() {
 }
 function acquire() {
   users++
+  backoff = 2000
   connect()
 }
 function release() {
@@ -187,6 +202,7 @@ export function unpair() {
 
 export function retry() {
   if (get().status === 'denied') set({ status: 'connecting' })
+  backoff = 2000
   connect()
 }
 
@@ -229,11 +245,34 @@ export function coachSays(thread: string, text: string) {
 }
 
 /** Provide board tools while a board is on screen. Returns the cleanup. */
-export function provideBoard(h: BoardHandlers): () => void {
-  boards.push(h)
+export function provideBoard(h: BoardHandlers, gameId?: string): () => void {
+  const entry = { h, gameId }
+  boards.push(entry)
+  for (const w of boardWaiters) w()
   return () => {
-    boards = boards.filter((b) => b !== h)
+    boards = boards.filter((b) => b !== entry)
   }
+}
+
+/** The board tools of `gameId` once its review page is on screen, or null after `ms`. */
+export function waitForBoard(gameId: string, ms: number): Promise<BoardHandlers | null> {
+  const find = () => boards.findLast((b) => b.gameId === gameId)?.h ?? null
+  const now = find()
+  if (now) return Promise.resolve(now)
+  return new Promise((resolve) => {
+    const check = () => {
+      const b = find()
+      if (!b) return
+      clearTimeout(timer)
+      boardWaiters = boardWaiters.filter((w) => w !== check)
+      resolve(b)
+    }
+    const timer = setTimeout(() => {
+      boardWaiters = boardWaiters.filter((w) => w !== check)
+      resolve(null)
+    }, ms)
+    boardWaiters.push(check)
+  })
 }
 
 export function provideGlobal(h: BoardHandlers) {

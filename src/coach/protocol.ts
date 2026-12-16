@@ -20,7 +20,12 @@ export type ClientMessage =
 
 /** Bridge → app. */
 export type ServerMessage =
-  | { type: 'ready'; version: number; claude: string | null }
+  /**
+   * `chat`: in-app chat works (the bridge runs Claude Code). Without it, the
+   * coach is the user's own agent talking to the board through MCP.
+   * `mcp`: the command that starts the board MCP server, for other agents.
+   */
+  | { type: 'ready'; version: number; claude: string | null; chat?: boolean; mcp?: string }
   | { type: 'denied'; reason: string }
   | { type: 'delta'; id: string; text: string }
   /** The coach started using a board tool (for a "drawing…" hint). */
@@ -29,7 +34,19 @@ export type ServerMessage =
   /** A board tool call to run in the app; answer with `tool_result`. */
   | { type: 'tool_call'; callId: string; name: BoardToolName; args: Record<string, unknown> }
 
-export const BOARD_TOOLS = ['get_state', 'goto_ply', 'draw', 'play_line', 'analyse', 'human_moves', 'get_profile', 'say'] as const
+export const BOARD_TOOLS = [
+  'get_state',
+  'goto_ply',
+  'draw',
+  'play_line',
+  'analyse',
+  'human_moves',
+  'get_profile',
+  'say',
+  'list_games',
+  'open_game',
+  'get_review',
+] as const
 export type BoardToolName = (typeof BOARD_TOOLS)[number]
 
 export const isBoardTool = (s: string): s is BoardToolName => (BOARD_TOOLS as readonly string[]).includes(s)

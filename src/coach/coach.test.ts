@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { boardToolOf, parseStreamLine } from './protocol'
 import { parseLine, toShapes } from './board'
 import { gamePrompt } from './prompt'
+import { filterGames, gameSummary } from './games'
 import { parseGame } from '../analysis/reviewGame'
 import type { MoveReview, ReviewSummary } from '../analysis/types'
 import type { GameRecord } from '../db/db'
@@ -107,5 +108,36 @@ describe('gamePrompt', () => {
     expect(t).toContain('has not been reviewed yet')
     expect(t).not.toContain('Key moments')
     expect(t).toContain("side line after 1... e5: Nf3. FEN: x")
+  })
+})
+
+describe('filterGames', () => {
+  const g = (id: string, date: number, extra: Partial<GameRecord>) =>
+    ({ id, date, owner: 'chesscom:me', platform: 'chesscom', pgn: '', plies: 40, result: '1-0', timeClass: 'blitz', white: { name: 'me' }, black: { name: 'Magnus' }, userColor: 'white', userResult: 'win', ...extra }) as GameRecord
+  const games = [
+    g('a', 1, { opening: 'Sicilian Defense' }),
+    g('b', 3, { userResult: 'loss', result: '0-1', black: { name: 'hikaru', rating: 2800 } }),
+    g('c', 2, { timeClass: 'rapid', userColor: 'black', white: { name: 'Magnus' }, black: { name: 'me' }, userResult: 'loss' }),
+    g('d', 4, { owner: 'friend:chesscom:pal', userColor: undefined, userResult: undefined, white: { name: 'pal' }, black: { name: 'Magnus' } }),
+  ]
+  const ids = (f: Parameters<typeof filterGames>[2], reviewed = new Set<string>()) => filterGames(games, reviewed, f).map((x) => x.id)
+
+  it('sorts newest first and filters', () => {
+    expect(ids({})).toEqual(['d', 'b', 'c', 'a'])
+    expect(ids({ result: 'loss' })).toEqual(['b', 'c'])
+    expect(ids({ timeClass: 'rapid' })).toEqual(['c'])
+    expect(ids({ opening: 'sicil' })).toEqual(['a'])
+    expect(ids({ reviewed: true }, new Set(['a', 'c']))).toEqual(['c', 'a'])
+    expect(ids({ reviewed: false }, new Set(['a', 'c']))).toEqual(['d', 'b'])
+    expect(ids({ limit: 2 })).toEqual(['d', 'b'])
+  })
+  it('matches the opponent, not the user', () => {
+    expect(ids({ opponent: 'magnus' })).toEqual(['d', 'c', 'a'])
+    expect(ids({ opponent: 'me' })).toEqual([])
+    expect(ids({ opponent: 'pal' })).toEqual(['d'])
+  })
+  it('summarises a game for the agent', () => {
+    expect(gameSummary(games[1], 81.234)).toMatchObject({ id: 'b', black: 'hikaru (2800)', you: 'white', outcome: 'loss', yourAccuracy: 81.2, reviewed: true, moves: 20 })
+    expect(gameSummary(games[3], undefined)).toMatchObject({ reviewed: false, yourAccuracy: null, friendGame: true })
   })
 })
