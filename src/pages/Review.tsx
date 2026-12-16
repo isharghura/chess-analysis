@@ -26,6 +26,7 @@ import { parseClocks } from '../import/pgn'
 import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
 import { formatEval, pct } from '../lib/format'
 import { useSwipe } from '../lib/swipe'
+import { useWakeLock } from '../lib/wakeLock'
 import { encodeShare, shareUrl } from '../share/share'
 import { useSettings } from '../settings'
 import { playSound, soundForSan } from '../theme/sound'
@@ -94,6 +95,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const reviews: MoveReview[] | undefined = savedAnalysis?.moves
   const positions: PositionEval[] = savedAnalysis?.positions ?? partial
   const reviewing = progress !== null && !savedAnalysis
+  // A review runs for a minute or more; don't let the phone dim and sleep through it.
+  useWakeLock(reviewing)
 
   // ---- Run the review ----
   const startReview = useCallback(async () => {
