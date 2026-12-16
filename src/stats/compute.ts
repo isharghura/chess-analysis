@@ -1,6 +1,7 @@
 import type { AnalysisRecord, GameRecord, TimeClass } from '../db/db'
 import type { MoveClass } from '../analysis/types'
 import { parseClocks, sanTokens } from '../import/pgn'
+import { phaseOf } from '../lib/chess'
 
 export interface Wdl {
   win: number
@@ -185,7 +186,8 @@ export interface MistakeProfile {
   accuracyTrend: { date: number; accuracy: number }[]
 }
 
-const pieceCount = (fen: string) => fen.split(' ')[0].replace(/[^nbrqNBRQ]/g, '').length
+
+const PHASE_LABEL = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' } as const
 
 /** Mistakes by game phase and clock, from games we've reviewed. */
 export function mistakeProfile(games: GameRecord[], analyses: Map<string, AnalysisRecord>): MistakeProfile {
@@ -204,7 +206,7 @@ export function mistakeProfile(games: GameRecord[], analyses: Map<string, Analys
     const clocks = parseClocks(g.pgn)
     for (const m of a.moves) {
       if (m.color !== me) continue
-      const phase = m.ply <= 24 ? 'Opening' : pieceCount(m.fenBefore) <= 6 ? 'Endgame' : 'Middlegame'
+      const phase = PHASE_LABEL[phaseOf(m.ply, m.fenBefore)]
       const p = phases[phase]
       p.n++
       const cls: MoveClass = m.cls
