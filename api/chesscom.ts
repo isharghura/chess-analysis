@@ -7,7 +7,7 @@ export async function GET(req: Request): Promise<Response> {
   const path = new URL(req.url).searchParams.get('path') ?? ''
   if (!ALLOWED.test(path)) return new Response('Not allowed', { status: 400 })
   const upstream = await fetch(`https://api.chess.com/pub/${path}`, {
-    headers: { 'User-Agent': 'Check Yourself chess analysis (open-source, self-hosted)' },
+    headers: { 'User-Agent': 'Blunderful chess analysis (open-source, self-hosted)' },
   })
   return new Response(upstream.body, {
     status: upstream.status,

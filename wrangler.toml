@@ -1,6 +1,6 @@
 # Cloudflare Pages config. Connect the repo in the Cloudflare dashboard
 # (Workers & Pages → Create → Pages → Connect to Git), or deploy by hand:
 #   npm run build && npx wrangler pages deploy
-name = "check-yourself"
+name = "blunderfulchess"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
