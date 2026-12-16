@@ -31,8 +31,11 @@ function Header() {
     <header className="sticky top-0 z-30 border-b border-black/5 bg-stone-100/90 backdrop-blur dark:border-white/5 dark:bg-[#1f1e1c]/90">
       <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-3">
         <NavLink to="/" className="mr-3 flex items-center gap-2 font-bold">
-          <img src="/pieces/cburnett/wN.svg" alt="" className="h-7 w-7" />
-          <span className="hidden sm:inline">OpenReview</span>
+          <img src="/favicon.svg" alt="" className="h-7 w-7" />
+          <span className="hidden leading-tight sm:block">
+            Check Yourself
+            <span className="block text-[10px] font-medium text-stone-500">before you wreck yourself</span>
+          </span>
         </NavLink>
         <nav className="flex gap-0.5 overflow-x-auto">
           {NAV.slice(1).map((n) => (

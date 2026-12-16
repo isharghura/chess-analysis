@@ -1,6 +1,6 @@
 {
-  "name": "OpenReview — free chess game review",
-  "short_name": "OpenReview",
+  "name": "Check Yourself — free chess game review",
+  "short_name": "Check Yourself",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1f1e1c",
