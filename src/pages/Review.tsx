@@ -25,6 +25,7 @@ import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
 import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
 import { formatEval, pct } from '../lib/format'
+import { useSwipe } from '../lib/swipe'
 import { encodeShare, shareUrl } from '../share/share'
 import { useSettings } from '../settings'
 import { playSound, soundForSan } from '../theme/sound'
@@ -179,6 +180,10 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     },
     [variation, ply, goto],
   )
+
+  // Phones: swipe left for the next move, right for the previous one (as if paging through the game).
+  const boardColumn = useRef<HTMLDivElement>(null)
+  useSwipe(boardColumn, (dir) => step(dir === 'left' ? 1 : -1))
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -377,7 +382,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-5">
       {/* Board column */}
-      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100dvh - 170px))' }}>
+      <div ref={boardColumn} className="mx-auto w-full touch-pan-y touch-pinch-zoom" style={{ maxWidth: 'min(100%, calc(100dvh - 170px))' }}>
         <PlayerBar game={game} color={topPlayer} clock={clockAt(topPlayer)} accuracy={summary?.accuracy[colorName(topPlayer)]} />
         <div className="my-1.5 flex gap-2">
           <div className="flex">
