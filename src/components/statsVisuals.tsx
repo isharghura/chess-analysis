@@ -97,7 +97,7 @@ export function Sparkline({ values, width = 120, height = 32 }: { values: number
 }
 
 /** A static board thumbnail from a FEN, in the user's board colours and piece set. */
-export function MiniBoard({ fen, size = 44, orientation = 'white' }: { fen: string; size?: number; orientation?: 'white' | 'black' }) {
+export function MiniBoard({ fen, size = 44, orientation = 'white', arrow }: { fen: string; size?: number; orientation?: 'white' | 'black'; arrow?: string }) {
   const pieceSet = useSettings((s) => s.pieceSet)
   const rows = fen.split(' ')[0].split('/')
   const squares: { x: number; y: number; piece?: string }[] = []
@@ -124,7 +124,32 @@ export function MiniBoard({ fen, size = 44, orientation = 'white' }: { fen: stri
           </g>
         )
       })}
+      {arrow && <MoveArrow uci={arrow} flip={flip} />}
     </svg>
+  )
+}
+
+/** A move arrow (UCI) on an 8×8 viewBox. */
+function MoveArrow({ uci, flip }: { uci: string; flip: boolean }) {
+  const at = (sq: string) => {
+    const x = 'abcdefgh'.indexOf(sq[0]) + 0.5
+    const y = 8 - Number(sq[1]) + 0.5
+    return flip ? [8 - x, 8 - y] : [x, y]
+  }
+  const [x1, y1] = at(uci.slice(0, 2))
+  const [x2, y2] = at(uci.slice(2, 4))
+  const len = Math.hypot(x2 - x1, y2 - y1)
+  const ex = x2 - ((x2 - x1) / len) * 0.3
+  const ey = y2 - ((y2 - y1) / len) * 0.3
+  return (
+    <g opacity={0.85}>
+      <defs>
+        <marker id="mini-arrow" markerWidth="3" markerHeight="3" refX="1.2" refY="1.5" orient="auto">
+          <path d="M0,0 L3,1.5 L0,3 Z" fill="#81b64c" />
+        </marker>
+      </defs>
+      <line x1={x1} y1={y1} x2={ex} y2={ey} stroke="#81b64c" strokeWidth={0.22} strokeLinecap="round" markerEnd="url(#mini-arrow)" />
+    </g>
   )
 }
 

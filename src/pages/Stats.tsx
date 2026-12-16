@@ -9,6 +9,8 @@ import { Card, Tile, Empty, ChartTip, WdlText, WdlBar, WdlRow, TermList } from '
 import { MiniBoard, ResultStrip, ScoreHeatmap, Sparkline, WdlDonut, WdlLegend } from '../components/statsVisuals'
 import { TIME_CLASS_ICON } from '../components/icons'
 import { InsightCards, PlaystyleCard } from '../components/PlaystyleCard'
+import { AchievementsCard } from '../components/Achievements'
+import { useAchievements } from '../achievements/useAchievements'
 import { insights } from '../stats/insights'
 import { playstyle } from '../stats/playstyle'
 import { ClassIcon } from '../components/ClassIcon'
@@ -111,8 +113,14 @@ export default function Stats() {
       ) : (
         <StatsBody games={games} analyses={analyses} timeClass={timeClass} />
       )}
+      <StatsAchievements />
     </div>
   )
+}
+
+function StatsAchievements() {
+  const a = useAchievements()
+  return a ? <AchievementsCard list={a.list} /> : null
 }
 
 function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analyses: Map<string, AnalysisRecord>; timeClass: TimeClass | 'all' }) {

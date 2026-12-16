@@ -14,6 +14,7 @@ import { HumanMoves } from '../components/HumanMoves'
 import { MoveList } from '../components/MoveList'
 import { ReviewSummary } from '../components/ReviewSummary'
 import { CoachPanel } from '../components/CoachPanel'
+import { checkAchievementsSoon } from '../achievements/store'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
 import { GraduationCap } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
@@ -121,6 +122,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         ...result,
       })
       playSound('notify')
+      checkAchievementsSoon()
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message)
     } finally {

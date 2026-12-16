@@ -1,5 +1,6 @@
 import { Bot, ChartColumn, House, ListChecks, Puzzle, Settings as SettingsIcon, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
+import { AchievementToasts } from './components/Achievements'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { useBatch } from './analysis/batch'
 import { useImport } from './import/importStore'
@@ -100,6 +101,7 @@ export default function App() {
           <Route path="/play" element={<Play />} />
         </Routes>
       </Suspense>
+      <AchievementToasts />
     </BrowserRouter>
   )
 }
