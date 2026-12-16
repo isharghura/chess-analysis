@@ -20,39 +20,68 @@ const Shared = lazy(() => import('./pages/Shared'))
 const Compare = lazy(() => import('./pages/Compare'))
 
 const NAV = [
-  { to: '/', label: 'Home', icon: House },
-  { to: '/games', label: 'Games', icon: ListChecks },
-  { to: '/play', label: 'Play', icon: Bot },
-  { to: '/stats', label: 'Stats', icon: ChartColumn },
-  { to: '/puzzles', label: 'Puzzles', icon: Puzzle },
-  { to: '/compare', label: 'Compare', icon: Users },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+  { to: '/', label: 'Home', icon: House, tab: true },
+  { to: '/games', label: 'Games', icon: ListChecks, tab: true },
+  { to: '/play', label: 'Play', icon: Bot, tab: true },
+  { to: '/stats', label: 'Stats', icon: ChartColumn, tab: true },
+  { to: '/puzzles', label: 'Puzzles', icon: Puzzle, tab: true },
+  { to: '/compare', label: 'Compare', icon: Users, tab: false },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon, tab: false },
 ]
+
+/** Phones: the main pages as a tab bar at the bottom, within thumb reach. Compare and Settings stay up top. */
+function BottomNav() {
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-stone-100/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-white/5 dark:bg-[#1f1e1c]/95">
+      <div className="flex">
+        {NAV.filter((n) => n.tab).map((n) => (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            end={n.to === '/'}
+            className={({ isActive }) =>
+              `flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${isActive ? 'text-accent' : 'text-stone-500'}`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <n.icon size={22} strokeWidth={isActive ? 2.4 : 1.8} aria-hidden />
+                {n.label}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </div>
+    </nav>
+  )
+}
 
 function Header() {
   const imp = useImport()
   const batch = useBatch()
   const finder = usePuzzleFinder()
   return (
-    <header className="sticky top-0 z-30 border-b border-black/5 bg-stone-100/90 backdrop-blur dark:border-white/5 dark:bg-[#1f1e1c]/90">
+    <header className="sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)] border-black/5 bg-stone-100/90 backdrop-blur dark:border-white/5 dark:bg-[#1f1e1c]/90">
       <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-3">
-        <NavLink to="/" className="mr-3 flex items-center gap-2 font-bold">
+        <NavLink to="/" className="mr-auto flex shrink-0 items-center gap-2 font-bold md:mr-3">
           <img src="/favicon.svg" alt="" className="h-7 w-7" />
-          <span className="hidden leading-tight sm:block">
+          <span className="leading-tight">
             Eloholic
-            <span className="block text-[10px] font-medium text-stone-500">one more game, then review it</span>
+            <span className="hidden text-[10px] font-medium text-stone-500 sm:block">one more game, then review it</span>
           </span>
         </NavLink>
-        <nav className="flex gap-0.5 overflow-x-auto">
+        {/* Phones: just Compare and Settings, on the right; the rest are in the bottom bar. */}
+        <nav className="order-last flex gap-0.5 overflow-x-auto md:order-none">
           {NAV.slice(1).map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
+              aria-label={n.label}
               className={({ isActive }) =>
-                `flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium ${isActive ? 'bg-black/5 dark:bg-white/10' : 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-100'}`
+                `${n.tab ? 'hidden md:flex' : 'flex'} h-10 min-w-10 items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium md:h-auto md:py-1.5 ${isActive ? 'bg-black/5 dark:bg-white/10' : 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-100'}`
               }
             >
-              <n.icon size={15} aria-hidden />
+              <n.icon className="h-5 w-5 md:h-[15px] md:w-[15px]" aria-hidden />
               <span className="hidden md:inline">{n.label}</span>
             </NavLink>
           ))}
@@ -105,6 +134,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Header />
+      <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <Suspense fallback={<div className="p-8 text-stone-500">Loading…</div>}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -118,6 +148,8 @@ export default function App() {
           <Route path="/play" element={<Play />} />
         </Routes>
       </Suspense>
+      </div>
+      <BottomNav />
       <AchievementToasts />
     </BrowserRouter>
   )

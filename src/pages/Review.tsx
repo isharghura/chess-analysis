@@ -419,7 +419,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       </div>
 
       {/* Side panel */}
-      <div className="card flex max-h-[calc(100dvh-60px)] min-h-[500px] flex-col overflow-hidden lg:max-h-[calc(100dvh-110px)]">
+      <div className="card flex max-h-[calc(100dvh-60px-3.5rem-env(safe-area-inset-bottom))] min-h-[500px] flex-col overflow-hidden md:max-h-[calc(100dvh-60px)] lg:max-h-[calc(100dvh-110px)]">
         <div className="flex border-b border-black/5 dark:border-white/5">
           {(['review', 'moves', 'coach'] as const).map((t) => (
             <button
