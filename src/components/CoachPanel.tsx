@@ -81,7 +81,7 @@ export function CoachPanel(props: {
           </div>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        <div className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           {msgs.length === 0 && (
             <div className="space-y-3 text-sm text-stone-500">
               <div className="flex items-start gap-2.5">

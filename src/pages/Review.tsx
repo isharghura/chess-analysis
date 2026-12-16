@@ -375,7 +375,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-5">
       {/* Board column */}
-      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100vh - 150px))' }}>
+      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100vh - 170px))' }}>
         <PlayerBar game={game} color={topPlayer} clock={clockAt(topPlayer)} accuracy={summary?.accuracy[colorName(topPlayer)]} />
         <div className="my-1.5 flex gap-2">
           <div className="flex">
@@ -425,7 +425,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           <CoachPanel thread={thread} context={coachContext} where={where} />
         ) : (
         <>
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        <div className="no-scrollbar flex-1 space-y-4 overflow-y-auto p-4">
           {reviewing && progress && (
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
