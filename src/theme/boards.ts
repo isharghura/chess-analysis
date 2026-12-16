@@ -33,18 +33,6 @@ export const PIECE_SETS: { id: string; name: string; license: string }[] = [
   { id: 'pixel', name: 'Pixel', license: 'AGPLv3+ — therealqtpi' },
 ]
 
-export const SOUND_SETS: { id: string; name: string; note?: string }[] = [
-  { id: 'recorded', name: 'Recorded', note: 'Real wooden pieces, recorded by the PyChess project' },
-  { id: 'wood', name: 'Wood', note: 'Wooden pieces on a wooden board (synthesised)' },
-  { id: 'soft', name: 'Felt', note: 'Softer and quieter, felt-bottomed pieces' },
-  { id: 'crisp', name: 'Marble', note: 'Bright and sharp, like a stone board' },
-  { id: 'sfx', name: 'SFX' },
-  { id: 'piano', name: 'Piano' },
-  { id: 'nes', name: 'NES' },
-  { id: 'futuristic', name: 'Futuristic' },
-  { id: 'off', name: 'Off' },
-]
-
 export function boardSvg(light: string, dark: string): string {
   let rects = ''
   for (let r = 0; r < 8; r++)
