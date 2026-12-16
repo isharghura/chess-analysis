@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     { "source": "/api/chesscom/:path*", "destination": "/api/chesscom?path=:path*" },
-    { "source": "/((?!api/|engines/|pieces/|sounds/|assets/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|engines/|pieces/|assets/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

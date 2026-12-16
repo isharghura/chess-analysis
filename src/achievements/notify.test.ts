@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decideNotice, shouldPlaySound, SOUND_GAP_MS } from './notify'
+import { decideNotice } from './notify'
 
 describe('decideNotice', () => {
   it('records but does not announce on the first run', () => {
@@ -16,13 +16,5 @@ describe('decideNotice', () => {
   })
   it('marks badges seen silently when pop-ups are off', () => {
     expect(decideNotice(['a', 'b'], ['a'], true, 'off')).toEqual({ fresh: [], seen: ['a', 'b'], defer: false })
-  })
-})
-
-describe('shouldPlaySound', () => {
-  it('plays at most once per gap, and never when silent', () => {
-    expect(shouldPlaySound('on', SOUND_GAP_MS, 0)).toBe(true)
-    expect(shouldPlaySound('on', SOUND_GAP_MS - 1, 0)).toBe(false)
-    expect(shouldPlaySound('silent', SOUND_GAP_MS * 2, 0)).toBe(false)
   })
 })

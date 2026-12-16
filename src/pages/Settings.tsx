@@ -3,7 +3,6 @@ import { canUseThreads, ENGINE_INFO } from '../engine/engine'
 import type { EngineFlavor } from '../engine/types'
 import { clearAll, exportData, importData } from '../db/db'
 import { BOARD_THEMES, PIECE_SETS, boardSvg } from '../theme/boards'
-import { playSound } from '../theme/sound'
 import { DEFAULT_SETTINGS, useSettings } from '../settings'
 import { deleteMaiaModels, isMaiaCached, useMaiaStatus } from '../maia/client'
 import { MAIA_MODELS, type MaiaModel } from '../maia/models'
@@ -203,21 +202,10 @@ export default function SettingsPage() {
         </Row>
       </Section>
 
-      <Section title="Sound">
-        <Row label="Volume">
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={s.volume}
-            onChange={(e) => s.set({ volume: Number(e.target.value) })}
-            onMouseUp={() => playSound('capture')}
-          />
-        </Row>
+      <Section title="Notifications">
         <Row label="Achievement pop-ups" note="Badges unlocked while games import or review are shown together at the end.">
           <div className="flex gap-1">
-            {(['on', 'silent', 'off'] as const).map((m) => (
+            {(['on', 'off'] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => s.set({ achievementPopups: m })}

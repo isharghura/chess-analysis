@@ -1,7 +1,7 @@
-// Offline support: cache-first for static assets (engine, pieces, sounds, built
+// Offline support: cache-first for static assets (engine, pieces, built
 // files), network-first for pages. API calls (chess.com, lichess) are never cached.
-const CACHE = 'eloholic-v2'
-const STATIC = /\/(engines|pieces|sounds|assets|icons)\//
+const CACHE = 'eloholic-v3'
+const STATIC = /\/(engines|pieces|assets|icons)\//
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => {
