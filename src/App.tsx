@@ -4,6 +4,7 @@ import { AchievementToasts } from './components/Achievements'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { useBatch } from './analysis/batch'
 import { useImport } from './import/importStore'
+import { useAutoPuzzles, usePuzzleFinder } from './puzzles/find'
 import Home from './pages/Home'
 import { useSettings } from './settings'
 import { applyBoardStyle } from './theme/boards'
@@ -31,6 +32,7 @@ const NAV = [
 function Header() {
   const imp = useImport()
   const batch = useBatch()
+  const finder = usePuzzleFinder()
   return (
     <header className="sticky top-0 z-30 border-b border-black/5 bg-stone-100/90 backdrop-blur dark:border-white/5 dark:bg-[#1f1e1c]/90">
       <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-1 px-3">
@@ -65,6 +67,11 @@ function Header() {
             Reviewing games {batch.done}/{batch.total}…
           </div>
         )}
+        {!imp.running && batch.total === 0 && finder.running && (
+          <NavLink to="/puzzles" className="ml-auto truncate text-xs text-stone-500 hover:underline">
+            Finding puzzles…{finder.found > 0 && ` ${finder.found} ready`}
+          </NavLink>
+        )}
       </div>
     </header>
   )
@@ -75,6 +82,7 @@ export default function App() {
   const pieceSet = useSettings((s) => s.pieceSet)
   const uiTheme = useSettings((s) => s.uiTheme)
 
+  useAutoPuzzles()
   useEffect(() => applyBoardStyle(boardTheme, pieceSet), [boardTheme, pieceSet])
   useEffect(() => {
     document.documentElement.classList.toggle('dark', uiTheme === 'dark')

@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import { db } from '../db/db'
-import { getEngine } from '../engine/manager'
+import { getPool } from '../engine/pool'
 import { useSettings } from '../settings'
 import { parseGame, reviewGame } from './reviewGame'
 
 interface BatchState {
   queue: string[]
-  current: string | null
+  /** Games being reviewed right now. */
+  active: string[]
   done: number
   total: number
   error: string | null
@@ -15,40 +16,59 @@ interface BatchState {
   cancel: () => void
   /** Resolves when the queue is empty. */
   waitIdle: () => Promise<void>
+  /** Call `fn` with each game id as soon as its review is saved. Returns an unsubscribe function. */
+  onReviewed: (fn: (gameId: string) => void) => () => void
 }
 
+const GAMES_AT_ONCE = 3
+
 let controller: AbortController | null = null
+let running = false
 let idleWaiters: (() => void)[] = []
+const reviewedListeners = new Set<(gameId: string) => void>()
 
 /** Background review of many games at a lower depth, for stats and puzzles. */
 export const useBatch = create<BatchState>((set, get) => {
-  async function run() {
-    if (get().current) return
-    controller = new AbortController()
-    while (get().queue.length) {
+  async function review(id: string, signal: AbortSignal) {
+    const game = await db.games.get(id)
+    if (!game || (await db.analyses.get(id))) return
+    const s = useSettings.getState()
+    // Single-threaded engines in parallel: far faster than one threaded engine at batch depths.
+    const engine = getPool()
+    const depth = s.batchDepth
+    const result = await reviewGame(
+      parseGame(game.pgn),
+      { engine, depth, useCloud: s.useCloud, useTablebase: s.useTablebase, concurrency: engine.size },
+      undefined,
+      signal,
+    )
+    await db.analyses.put({ gameId: id, engine: engine.flavor, depth, createdAt: Date.now(), ...result })
+    reviewedListeners.forEach((fn) => fn(id))
+  }
+
+  /** Takes games off the queue until it's empty. A few run side by side so one game's
+   *  network lookups (cloud evals) overlap another's engine work. */
+  async function worker(signal: AbortSignal) {
+    while (get().queue.length && !signal.aborted) {
       const [id, ...rest] = get().queue
-      set({ queue: rest, current: id })
+      set({ queue: rest, active: [...get().active, id] })
       try {
-        const game = await db.games.get(id)
-        if (game && !(await db.analyses.get(id))) {
-          const s = useSettings.getState()
-          const engine = getEngine('review')
-          const depth = s.batchDepth
-          const result = await reviewGame(
-            parseGame(game.pgn),
-            { engine, depth, useCloud: s.useCloud, useTablebase: s.useTablebase },
-            undefined,
-            controller.signal,
-          )
-          await db.analyses.put({ gameId: id, engine: engine.flavor, depth, createdAt: Date.now(), ...result })
-        }
+        await review(id, signal)
       } catch (e) {
-        if ((e as Error).name === 'AbortError') break
-        set({ error: (e as Error).message })
+        if ((e as Error).name !== 'AbortError' && !signal.aborted) set({ error: (e as Error).message })
       }
-      set({ done: get().done + 1 })
+      set({ done: get().done + 1, active: get().active.filter((x) => x !== id) })
     }
-    set({ current: null })
+  }
+
+  async function run() {
+    if (running) return
+    running = true
+    controller = new AbortController()
+    const signal = controller.signal
+    // Loop in case games were queued just as the workers were finishing.
+    while (get().queue.length && !signal.aborted) await Promise.all(Array.from({ length: GAMES_AT_ONCE }, () => worker(signal)))
+    running = false
     if (get().queue.length === 0) {
       set({ done: 0, total: 0 })
       idleWaiters.forEach((r) => r())
@@ -58,24 +78,28 @@ export const useBatch = create<BatchState>((set, get) => {
 
   return {
     queue: [],
-    current: null,
+    active: [],
     done: 0,
     total: 0,
     error: null,
     async enqueue(ids) {
       const existing = new Set(await db.analyses.where('gameId').anyOf(ids).primaryKeys())
-      const fresh = ids.filter((id) => !existing.has(id) && !get().queue.includes(id) && get().current !== id)
+      const fresh = ids.filter((id) => !existing.has(id) && !get().queue.includes(id) && !get().active.includes(id))
       if (fresh.length === 0) return
       set({ queue: [...get().queue, ...fresh], total: get().total + fresh.length, error: null })
       run()
     },
     cancel() {
       controller?.abort()
-      getEngine('review').stop()
+      getPool().stop()
       set({ queue: [], done: 0, total: 0 })
     },
+    onReviewed(fn) {
+      reviewedListeners.add(fn)
+      return () => reviewedListeners.delete(fn)
+    },
     waitIdle() {
-      if (!get().current && get().queue.length === 0) return Promise.resolve()
+      if (get().active.length === 0 && get().queue.length === 0) return Promise.resolve()
       return new Promise((r) => idleWaiters.push(r))
     },
   }

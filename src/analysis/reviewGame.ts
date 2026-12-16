@@ -1,6 +1,6 @@
 import { Chess, type Move } from 'chess.js'
 import { db } from '../db/db'
-import { Engine } from '../engine/engine'
+import type { Searcher } from '../engine/pool'
 import { cloudEval, tablebaseEval } from '../engine/remote'
 import type { PositionEval } from '../engine/types'
 import { fenKey, moveToUci, pieceCount, uciLineToSan } from '../lib/chess'
@@ -42,13 +42,15 @@ export function terminalEval(fen: string): PositionEval | null {
 }
 
 export interface EvalSettings {
-  engine: Engine
+  engine: Searcher
   depth: number
   multiPv?: number
   useCloud: boolean
   useTablebase: boolean
   /** Consecutive cloud misses; after a few, the game has left known theory. */
   cloudMisses?: number
+  /** Positions to evaluate at once (with an engine pool). Default 1. */
+  concurrency?: number
 }
 
 /** Evaluate one position: cache → terminal → tablebase → cloud → local engine. */
@@ -219,12 +221,41 @@ export async function reviewGame(
   signal?: AbortSignal,
 ): Promise<{ positions: PositionEval[]; moves: MoveReview[]; summary: ReviewSummary }> {
   await loadBook()
-  const positions: PositionEval[] = []
-  for (let i = 0; i < game.fens.length; i++) {
+  const total = game.fens.length
+  const positions: PositionEval[] = new Array(total)
+  let done = 0
+  const check = () => {
     if (signal?.aborted) throw new DOMException('Review cancelled', 'AbortError')
-    const fen = game.fens[i]
-    positions.push(await evaluatePosition(fen, s, i))
-    onProgress?.({ done: i + 1, total: game.fens.length }, positions)
+  }
+  const finish = (i: number, pe: PositionEval) => {
+    positions[i] = pe
+    done++
+    // Report the evaluated prefix so live views never see a gap.
+    let prefix = 0
+    while (prefix < total && positions[prefix]) prefix++
+    onProgress?.({ done, total }, positions.slice(0, prefix))
+  }
+
+  // Opening positions go one at a time while the cloud still knows them: cloud
+  // lookups decide, in order, when the game has left theory.
+  let i = 0
+  const cloudPhase = () => s.useCloud && i < 40 && (s.cloudMisses ?? 0) < 3
+  while (i < total && ((s.concurrency ?? 1) <= 1 || cloudPhase())) {
+    check()
+    finish(i, await evaluatePosition(game.fens[i], s, i))
+    i++
+  }
+
+  // The rest are independent: evaluate them all at once and let the pool schedule them.
+  if (i < total) {
+    const rest = { ...s, useCloud: false }
+    await Promise.all(
+      game.fens.slice(i).map(async (fen, k) => {
+        check()
+        finish(i + k, await evaluatePosition(fen, rest, i + k))
+      }),
+    )
+    check()
   }
   return { positions, ...buildReview(game, positions) }
 }
