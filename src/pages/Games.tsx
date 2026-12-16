@@ -34,16 +34,16 @@ export default function Games() {
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-bold">Games</h1>
-        <input className="input w-56" placeholder="Search player or opening" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="input" value={timeClass} onChange={(e) => setTimeClass(e.target.value as TimeClass | 'all')}>
+        <h1 className="mr-auto w-full text-2xl font-bold sm:w-auto">Games</h1>
+        <input className="input order-last w-full sm:order-none sm:w-56" placeholder="Search player or opening" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <select className="input flex-1 sm:flex-none" value={timeClass} onChange={(e) => setTimeClass(e.target.value as TimeClass | 'all')}>
           {['all', 'bullet', 'blitz', 'rapid', 'classical', 'daily'].map((t) => (
             <option key={t} value={t}>
               {t === 'all' ? 'All time controls' : t}
             </option>
           ))}
         </select>
-        <select className="input" value={result} onChange={(e) => setResult(e.target.value as typeof result)}>
+        <select className="input flex-1 sm:flex-none" value={result} onChange={(e) => setResult(e.target.value as typeof result)}>
           <option value="all">All results</option>
           <option value="win">Wins</option>
           <option value="loss">Losses</option>

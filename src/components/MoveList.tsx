@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { MoveReview } from '../analysis/types'
 import { ClassIcon } from './ClassIcon'
+import { scrollWithin } from '../lib/scroll'
 
 export function MoveList(props: {
   sans: string[]
@@ -12,7 +13,7 @@ export function MoveList(props: {
   const { sans, reviews, ply } = props
   const active = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    active.current?.scrollIntoView({ block: 'nearest' })
+    scrollWithin(active.current)
   }, [ply])
 
   const offset = props.startsWithBlack ? 1 : 0

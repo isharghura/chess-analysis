@@ -65,7 +65,7 @@ export function WdlLegend({ w }: { w: Wdl }) {
 /** Last results as lettered squares, oldest first. */
 export function ResultStrip({ results }: { results: ('win' | 'draw' | 'loss')[] }) {
   return (
-    <div className="flex gap-[3px]" aria-label={`Last ${results.length} results`}>
+    <div className="flex flex-wrap gap-[3px]" aria-label={`Last ${results.length} results`}>
       {results.map((r, i) => (
         <span
           key={i}
@@ -190,6 +190,7 @@ export function ScoreHeatmap({ grid, dark }: { grid: Wdl[][]; dark: boolean }) {
                 <div
                   key={hour}
                   onMouseEnter={() => setHover({ day, hour })}
+                  onClick={() => setHover({ day, hour })}
                   className={`h-[18px] rounded-[3px] ${on ? 'ring-2 ring-stone-900 dark:ring-white' : ''}`}
                   style={n >= MIN_CELL_GAMES ? { background: fill(w) } : { background: 'var(--chart-grid)' }}
                 />
@@ -218,7 +219,7 @@ export function ScoreHeatmap({ grid, dark }: { grid: Wdl[][]; dark: boolean }) {
               {total(h) > 0 && total(h) < MIN_CELL_GAMES && ' (too few to colour)'}
             </>
           ) : (
-            'Hover a cell for details. Hours are in your local time.'
+            'Hover or tap a cell for details. Hours are in your local time.'
           )}
         </span>
         <span className="flex items-center gap-1.5">
