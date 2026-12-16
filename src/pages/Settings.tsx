@@ -62,7 +62,7 @@ export default function SettingsPage() {
     const blob = await exportData()
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `chess-analysis-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = `eloholic-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(a.href)
   }
