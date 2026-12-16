@@ -49,4 +49,6 @@ Piece sets that lila lists under non-commercial or "freeware" terms are delibera
 | --- | --- | --- |
 | sfx, piano, nes, futuristic | [Enigmahack](https://github.com/Enigmahack) | AGPLv3+ |
 
+The Wood, Felt and Marble sets are synthesised in the browser (`src/theme/synth.ts`) and use no recordings.
+
 lichess's default "standard" sound set is not freely licensed, so it is not included.
