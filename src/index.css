@@ -169,3 +169,11 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --draw: #78716c;
   --loss: #d9534f;
 }
+
+/* Scrollable without a visible scrollbar (wheel, trackpad and touch still scroll). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
