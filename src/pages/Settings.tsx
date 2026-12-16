@@ -255,6 +255,19 @@ export default function SettingsPage() {
             onMouseUp={() => playSound('capture')}
           />
         </Row>
+        <Row label="Achievement pop-ups" note="Badges unlocked while games import or review are shown together at the end.">
+          <div className="flex gap-1">
+            {(['on', 'silent', 'off'] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => s.set({ achievementPopups: m })}
+                className={`btn capitalize ${s.achievementPopups === m ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </Row>
       </Section>
 
       <Section title="Appearance">
