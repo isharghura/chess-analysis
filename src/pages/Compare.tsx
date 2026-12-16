@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useBatch } from '../analysis/batch'
 import { GameRow } from '../components/GameRow'
+import { ARCHETYPES, playstyle, type Playstyle } from '../stats/playstyle'
 import { Card, ChartTip, Empty, WdlBar, WdlText } from '../components/statsUi'
 import { db, type AnalysisRecord, type GameRecord, type TimeClass } from '../db/db'
 import { useImport } from '../import/importStore'
@@ -255,6 +256,7 @@ interface Side {
   games: GameRecord[]
   o: Overview
   style: StyleProfile
+  playstyle: Playstyle | null
   openings: OpeningRow[]
 }
 
@@ -274,6 +276,7 @@ function CompareBody(props: {
       games: props.myGames,
       o: overview(props.myGames),
       style: styleProfile(props.myGames, analyses),
+      playstyle: playstyle(props.myGames, analyses),
       openings: openingStats(props.myGames, analyses),
     }),
     [props.myGames, props.myName, analyses],
@@ -284,6 +287,7 @@ function CompareBody(props: {
       games: props.theirGames,
       o: overview(props.theirGames),
       style: styleProfile(props.theirGames, analyses),
+      playstyle: playstyle(props.theirGames, analyses),
       openings: openingStats(props.theirGames, analyses),
     }),
     [props.theirGames, friend.username, analyses],
@@ -414,6 +418,12 @@ function GlanceTable(props: {
   const losses = (s: Side) => s.o.all.loss
   const rows: { label: string; a: React.ReactNode; b: React.ReactNode; hint?: string }[] = [
     { label: 'Games', a: total(me.o.all).toLocaleString(), b: total(them.o.all).toLocaleString() },
+    {
+      label: 'Playstyle',
+      a: me.playstyle ? ARCHETYPES[me.playstyle.archetype].name : '–',
+      b: them.playstyle ? ARCHETYPES[them.playstyle.archetype].name : '–',
+      hint: 'Just for fun: see the Stats page for the breakdown',
+    },
     {
       label: 'Score',
       a: <ScoreCell w={me.o.all} />,

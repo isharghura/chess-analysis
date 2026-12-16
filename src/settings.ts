@@ -59,7 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   useTablebase: true,
   boardTheme: 'brown',
   pieceSet: 'cburnett',
-  soundSet: 'sfx',
+  soundSet: 'wood',
   volume: 0.7,
   coordinates: true,
   animationMs: 200,
@@ -103,9 +103,15 @@ export const useSettings = create<SettingsStore>()(
     }),
     {
       name: 'chess-analysis-settings',
-      version: 2,
-      // v2 added `friends`; everything else is unchanged.
-      migrate: (state) => ({ ...(state as Partial<Settings>), friends: (state as Partial<Settings>).friends ?? [] }) as SettingsStore,
+      version: 3,
+      // v2 added `friends`. v3 made the synthesised "wood" set the default, so
+      // anyone still on the old default moves to it once.
+      migrate: (state, version) => {
+        const s = { ...(state as Partial<Settings>) }
+        s.friends ??= []
+        if (version < 3 && (s.soundSet === undefined || s.soundSet === 'sfx')) s.soundSet = 'wood'
+        return s as SettingsStore
+      },
     },
   ),
 )

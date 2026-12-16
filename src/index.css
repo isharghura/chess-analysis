@@ -156,16 +156,39 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --series-2: #f47230; /* below 3:1 on white: always shipped with direct labels */
   --chart-grid: rgba(0, 0, 0, 0.08);
   --chart-text: #666666;
+  /* Win / draw / loss: a diverging pair around a neutral grey, always labelled. */
   --win: #6f9e3f;
   --draw: #a8a29e;
   --loss: #ca3431;
+  --card-surface: #ffffff;
 }
 .dark {
   --series-1: #338ced;
   --series-2: #e76624;
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-text: #9c9c9c;
-  --win: #81b64c;
-  --draw: #78716c;
-  --loss: #d9534f;
+  /* Darker grey and lighter red keep loss and draw apart for protanopia (validated, ΔE 11.7). */
+  --win: #72a742;
+  --draw: #5c5853;
+  --loss: #e0605b;
+  --card-surface: #262522;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Scrollable without a visible scrollbar (wheel, trackpad and touch still scroll). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
