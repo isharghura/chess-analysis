@@ -1,4 +1,6 @@
-# OpenReview
+# Check Yourself
+
+*…before you wreck yourself.*
 
 Free, open-source chess game review. Import your games from **chess.com** or **lichess** with just a username, see every move classified (Brilliant → Blunder) with accuracy and key moments, explore your stats and openings, and train on puzzles built from your own mistakes.
 

@@ -1,6 +1,6 @@
 # Credits
 
-OpenReview is licensed under the GNU AGPL v3 or later (see `LICENSE`). It builds on these projects and assets:
+Check Yourself is licensed under the GNU AGPL v3 or later (see `LICENSE`). It builds on these projects and assets:
 
 ## Code
 
