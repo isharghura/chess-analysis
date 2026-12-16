@@ -7,6 +7,8 @@ describe('originAllowed', () => {
     expect(originAllowed('http://127.0.0.1:4173', [])).toBe(true)
     expect(originAllowed('http://[::1]:5173', [])).toBe(true)
     expect(originAllowed('https://eloholic.pages.dev', [])).toBe(true)
+    // The old project was deleted, so anyone could claim its address now.
+    expect(originAllowed('https://check-yourself-5ig.pages.dev', [])).toBe(false)
   })
   it('refuses other sites and look-alikes', () => {
     expect(originAllowed('https://evil.example', [])).toBe(false)
