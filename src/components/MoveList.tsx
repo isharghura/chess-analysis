@@ -36,7 +36,7 @@ export function MoveList(props: {
         ref={isActive ? active : undefined}
         onClick={() => props.onSelect(p)}
         className={`flex items-center gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-[13px] ${
-          isActive ? 'bg-[#81b64c]/25 font-semibold' : 'hover:bg-black/5 dark:hover:bg-white/5'
+          isActive ? 'bg-accent/25 font-semibold' : 'hover:bg-black/5 dark:hover:bg-white/5'
         }`}
       >
         {r && <ClassIcon cls={r.cls} size={15} />}

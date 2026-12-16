@@ -152,7 +152,7 @@ function PlayerHead({ player, side, you }: { player: Player; side: 'w' | 'b'; yo
       </div>
       <div className="text-[11px] text-stone-500">
         {player.rating ?? '–'}
-        {you && <span className="ml-1 rounded bg-[#81b64c]/20 px-1 font-semibold text-[#81b64c]">you</span>}
+        {you && <span className="ml-1 rounded bg-accent/20 px-1 font-semibold text-accent">you</span>}
       </div>
     </div>
   )

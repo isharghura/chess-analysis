@@ -124,7 +124,7 @@ function PromotionPicker(props: {
         {(['q', 'n', 'r', 'b'] as Promotion[]).map((p) => (
           <button
             key={p}
-            className="aspect-square w-full hover:bg-[#81b64c]/40"
+            className="aspect-square w-full hover:bg-accent/40"
             onClick={(e) => {
               e.stopPropagation()
               props.onPick(p)

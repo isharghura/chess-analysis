@@ -107,7 +107,7 @@ export default function Puzzles() {
         </div>
         {openingChoices.length === 0 ? (
           <div className="text-sm text-stone-500">
-            <Link to="/" className="text-[#81b64c] underline">
+            <Link to="/" className="text-accent underline">
               Import your games
             </Link>{' '}
             to get opening puzzles.
@@ -192,13 +192,13 @@ function FromMyGames(props: {
             </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-            <div className="h-full bg-[#81b64c] transition-all" style={{ width: `${(finder.done / Math.max(1, finder.total)) * 100}%` }} />
+            <div className="h-full bg-accent transition-all" style={{ width: `${(finder.done / Math.max(1, finder.total)) * 100}%` }} />
           </div>
           <LoadingQuip />
         </div>
       )}
       {!finder.running && finder.last && (
-        <div className="text-sm text-[#81b64c]">
+        <div className="text-sm text-accent">
           {finder.last.found ? `Found ${finder.last.found} new puzzles.` : 'No new puzzles in those games. Nice!'}
         </div>
       )}

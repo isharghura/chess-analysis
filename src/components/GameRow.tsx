@@ -43,7 +43,7 @@ export function GameRow({ game, analysed }: { game: GameRecord; analysed?: boole
         <div>{formatDate(game.date)}</div>
         <div className="flex justify-end gap-1">
           {acc !== undefined && <span className="chip bg-black/5 px-1.5 py-0 dark:bg-white/10">{pct(acc)}%</span>}
-          {analysed && <span className="chip bg-[#81b64c]/20 px-1.5 py-0 text-[#81b64c]">reviewed</span>}
+          {analysed && <span className="chip bg-accent/20 px-1.5 py-0 text-accent">reviewed</span>}
         </div>
       </div>
     </Link>

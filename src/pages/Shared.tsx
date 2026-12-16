@@ -49,7 +49,7 @@ export default function Shared() {
       {error ? (
         <div className="space-y-3">
           <div className="text-red-500">{error}</div>
-          <Link className="text-[#81b64c] underline" to="/">
+          <Link className="text-accent underline" to="/">
             Go to Eloholic
           </Link>
         </div>

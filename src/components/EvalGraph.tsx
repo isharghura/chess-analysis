@@ -28,7 +28,7 @@ export function EvalGraph(props: { whiteWin: number[]; moves: MoveReview[]; ply:
     >
       <polygon points={`0,${H} ${points} ${W},${H}`} fill="#f1f1ee" />
       <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="#888" strokeWidth="0.6" strokeDasharray="3 3" />
-      <line x1={x(ply)} x2={x(ply)} y1="0" y2={H} stroke="#81b64c" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <line x1={x(ply)} x2={x(ply)} y1="0" y2={H} style={{ stroke: 'var(--accent)' }} strokeWidth="2" vectorEffect="non-scaling-stroke" />
       {moves.map((m) =>
         MARKED.has(m.cls) ? (
           <circle
