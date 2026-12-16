@@ -13,6 +13,9 @@ import { EvalGraph } from '../components/EvalGraph'
 import { HumanMoves } from '../components/HumanMoves'
 import { MoveList } from '../components/MoveList'
 import { ReviewSummary } from '../components/ReviewSummary'
+import { CoachPanel } from '../components/CoachPanel'
+import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
+import { GraduationCap } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { getEngine, useLiveAnalysis } from '../engine/manager'
 import type { PositionEval } from '../engine/types'
@@ -80,7 +83,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const [error, setError] = useState<string | null>(null)
   const [liveOn, setLiveOn] = useState(true)
   const [hoverHuman, setHoverHuman] = useState<string | null>(null)
-  const [tab, setTab] = useState<'review' | 'moves'>('review')
+  const [tab, setTab] = useState<'review' | 'moves' | 'coach'>('review')
   const [retry, setRetry] = useState<{ queue: number[]; idx: number; state: 'ask' | 'wrong' | 'right' | 'shown' } | null>(null)
   const abort = useRef<AbortController | null>(null)
 
@@ -252,6 +255,37 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     playSound(soundForSan(moves[base.idx].san))
   }
 
+  // ---- Coach ----
+  const thread = `game:${game.id}`
+  const coachBoard = useRef<CoachBoard | null>(null)
+  useEffect(() => {
+    coachBoard.current = {
+      game,
+      parsed,
+      reviews,
+      positions,
+      ply,
+      fen,
+      variation: variation ? { basePly: variation.basePly, sans: variation.moves.map((m) => m.san), idx: variation.idx } : null,
+      liveLines: live.lines,
+      goto: (p) => goto(p),
+      showLine: (basePly, uci) => {
+        const c = new Chess(parsed.fens[basePly])
+        const moves: VarMove[] = []
+        for (const u of uci) {
+          const mv = c.move(parseUci(u))
+          moves.push({ uci: u, san: mv.san, fen: c.fen(), from: mv.from, to: mv.to })
+        }
+        setPly(basePly)
+        setVariation({ basePly, moves, idx: moves.length })
+        playSound(soundForSan(moves[moves.length - 1].san))
+      },
+    }
+  })
+  const coachShapes = useBoardCoach(coachBoard, thread, { ply, fen, onVariation: !!variation, reviewed: !!reviews })
+  const coachContext = () => (coachBoard.current ? boardContext(coachBoard.current) : '')
+  const where = variation ? 'in this side line' : ply === 0 ? 'at the start' : `after ${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'} ${parsed.moves[ply - 1].san}`
+
   // ---- Retry mistakes ----
   const myColor = game.userColor ? (game.userColor === 'white' ? 'w' : 'b') : null
   const retryQueue = useMemo(
@@ -311,7 +345,9 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'good' })
   }
   const arrowSource = live.lines.length ? live.lines : (storedEval?.lines ?? [])
-  if (settings.showBestArrow && !retry && arrowSource[0]?.pv?.[0]) {
+  // The coach's drawings replace the engine arrow while they are up.
+  if (coachShapes.length && !retry) shapes.push(...coachShapes)
+  else if (settings.showBestArrow && !retry && arrowSource[0]?.pv?.[0]) {
     const b = parseUci(arrowSource[0].pv[0])
     shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'best' })
   }
@@ -370,18 +406,23 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       {/* Side panel */}
       <div className="card flex max-h-[calc(100vh-110px)] min-h-[500px] flex-col overflow-hidden">
         <div className="flex border-b border-black/5 dark:border-white/5">
-          {(['review', 'moves'] as const).map((t) => (
+          {(['review', 'moves', 'coach'] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`flex-1 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-[#81b64c]' : 'text-stone-500'}`}
+              className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-[#81b64c]' : 'text-stone-500'}`}
             >
-              {t === 'review' ? 'Game Review' : 'Moves'}
+              {t === 'coach' && <GraduationCap size={15} aria-hidden />}
+              {t === 'review' ? 'Game Review' : t === 'moves' ? 'Moves' : 'Coach'}
             </button>
           ))}
           <ShareButton game={game} analysis={savedAnalysis} ply={variation ? variation.basePly : ply} orientation={orientation} />
         </div>
 
+        {tab === 'coach' ? (
+          <CoachPanel thread={thread} context={coachContext} where={where} />
+        ) : (
+        <>
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {reviewing && progress && (
             <div className="space-y-2">
@@ -537,6 +578,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             </div>
           )}
         </div>
+        </>
+        )}
       </div>
     </div>
   )
