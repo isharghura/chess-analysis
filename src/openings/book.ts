@@ -36,3 +36,14 @@ export function identifyOpening(fens: string[]): { eco: string; name: string } |
   }
   return found
 }
+
+/** A position for an opening family (e.g. "Sicilian Defense"): its first named line. */
+export function familyFen(family: string): string | null {
+  if (!loaded) return null
+  let fallback: string | null = null
+  for (const [key, [, name]] of loaded.names) {
+    if (name === family) return `${key} 0 1`
+    if (!fallback && name.startsWith(`${family}:`)) fallback = `${key} 0 1`
+  }
+  return fallback
+}
