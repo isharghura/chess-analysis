@@ -166,9 +166,9 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --draw: #a8a29e;
   --loss: #ca3431;
   --card-surface: #ffffff;
-  /* Brand accent (the logo's amber). Darker on light backgrounds so text stays readable. */
-  --accent: #a86400;
-  --accent-ink: #ffffff;
+  /* Brand accent: stout and foam. Dark brown on light backgrounds, foam cream on dark ones. */
+  --accent: #4a3524;
+  --accent-ink: #f6efe0;
   /* Native checkboxes, radios and sliders. */
   accent-color: var(--accent);
 }
@@ -182,7 +182,7 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --draw: #5c5853;
   --loss: #e0605b;
   --card-surface: #262522;
-  --accent: #f4a62a;
+  --accent: #f3ead8;
   --accent-ink: #1b1916;
 }
 
