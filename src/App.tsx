@@ -5,7 +5,7 @@ import { useImport } from './import/importStore'
 import Home from './pages/Home'
 import { useSettings } from './settings'
 import { applyBoardStyle } from './theme/boards'
-import { preloadSounds } from './theme/sound'
+import { unlockAudio } from './theme/sound'
 
 const Review = lazy(() => import('./pages/Review'))
 const Games = lazy(() => import('./pages/Games'))
@@ -72,9 +72,18 @@ export default function App() {
     document.documentElement.classList.toggle('dark', uiTheme === 'dark')
   }, [uiTheme])
   useEffect(() => {
-    const once = () => preloadSounds()
-    window.addEventListener('pointerdown', once, { once: true })
-    return () => window.removeEventListener('pointerdown', once)
+    // Browsers keep audio suspended until the first gesture; unlock it there so the first move isn't silent.
+    const once = () => {
+      unlockAudio()
+      window.removeEventListener('pointerdown', once)
+      window.removeEventListener('keydown', once)
+    }
+    window.addEventListener('pointerdown', once)
+    window.addEventListener('keydown', once)
+    return () => {
+      window.removeEventListener('pointerdown', once)
+      window.removeEventListener('keydown', once)
+    }
   }, [])
 
   return (
