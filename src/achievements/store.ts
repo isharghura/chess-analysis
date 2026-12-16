@@ -1,8 +1,13 @@
 import { create } from 'zustand'
+import { useBatch } from '../analysis/batch'
 import { db, type GameRecord } from '../db/db'
+import { useImport } from '../import/importStore'
 import { isFriendGame } from '../import/owner'
+import { usePuzzleFinder } from '../puzzles/find'
 import { accountKey, useSettings } from '../settings'
+import { playSound } from '../theme/sound'
 import { computeAchievements, type Achievement, type AchievementInput } from './achievements'
+import { decideNotice, shouldPlaySound } from './notify'
 
 const SEEN_KEY = 'achievements-seen'
 
@@ -25,27 +30,54 @@ export async function loadAchievementInput(): Promise<AchievementInput> {
 }
 
 interface ToastState {
-  queue: Achievement[]
+  /** The badges in the pop-up showing now (one pop-up, however many unlocked). */
+  badges: Achievement[]
+  /** Changes whenever badges are added, so the pop-up's timer restarts. */
+  key: number
 }
-export const useAchievementToasts = create<ToastState>(() => ({ queue: [] }))
+export const useAchievementToasts = create<ToastState>(() => ({ badges: [], key: 0 }))
 
-export function dismissToast(id: string) {
-  useAchievementToasts.setState((s) => ({ queue: s.queue.filter((a) => a.id !== id) }))
+export function dismissToast() {
+  useAchievementToasts.setState({ badges: [] })
 }
+
+/** An import, batch review or puzzle search is running, and badges may still be trickling in. */
+function busy(): boolean {
+  const b = useBatch.getState()
+  return !!useImport.getState().running || b.queue.length + b.active.length > 0 || usePuzzleFinder.getState().running
+}
+
+let lastSound = 0
 
 /**
- * Compare the badges you have now with the ones you have been shown, and
- * queue a toast for each new one. The first run only records them, so
- * importing years of games does not set off twenty toasts.
+ * Compare the badges you have now with the ones you've been shown, and
+ * announce the new ones in a single pop-up. The first run only records
+ * them, and while games are being imported or reviewed it waits, so a
+ * batch of 20 reviews gives one pop-up at the end instead of twenty.
  */
 export function noticeAchievements(list: Achievement[]) {
+  const mode = useSettings.getState().achievementPopups
   const unlocked = list.filter((a) => a.unlocked)
   const raw = localStorage.getItem(SEEN_KEY)
-  const seen = new Set<string>(raw ? JSON.parse(raw) : [])
-  const fresh = raw ? unlocked.filter((a) => !seen.has(a.id)) : []
-  for (const a of unlocked) seen.add(a.id)
-  localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]))
-  if (fresh.length) useAchievementToasts.setState((s) => ({ queue: [...s.queue, ...fresh].slice(-4) }))
+  const d = decideNotice(
+    unlocked.map((a) => a.id),
+    raw ? JSON.parse(raw) : null,
+    busy(),
+    mode,
+  )
+  if (d.seen) localStorage.setItem(SEEN_KEY, JSON.stringify(d.seen))
+  if (d.defer) return checkAchievementsSoon(10_000)
+  if (d.fresh.length === 0) return
+  const fresh = unlocked.filter((a) => d.fresh.includes(a.id))
+  useAchievementToasts.setState((s) => ({
+    badges: [...s.badges.filter((a) => !d.fresh.includes(a.id)), ...fresh],
+    key: s.key + 1,
+  }))
+  const now = Date.now()
+  if (shouldPlaySound(mode, now, lastSound)) {
+    lastSound = now
+    playSound('notify')
+  }
 }
 
 let pending: ReturnType<typeof setTimeout> | null = null

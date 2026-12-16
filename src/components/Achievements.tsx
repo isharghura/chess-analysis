@@ -32,7 +32,6 @@ import { Link } from 'react-router-dom'
 import type { Achievement, AchievementIcon, Tier } from '../achievements/achievements'
 import type { WeekReport } from '../achievements/report'
 import { dismissToast, useAchievementToasts } from '../achievements/store'
-import { playSound } from '../theme/sound'
 import { ClassIcon } from './ClassIcon'
 import { CLASS_META } from './classMeta'
 import { MiniBoard, WdlDonut } from './statsVisuals'
@@ -151,24 +150,32 @@ export function AchievementsCard({ list }: { list: Achievement[] }) {
 
 /** Pops up in the corner when you earn a badge. */
 export function AchievementToasts() {
-  const queue = useAchievementToasts((s) => s.queue)
-  const first = queue[0]
+  const { badges, key } = useAchievementToasts()
+  const count = badges.length
   useEffect(() => {
-    if (!first) return
-    playSound('victory')
-    const t = setTimeout(() => dismissToast(first.id), 6000)
+    if (count === 0) return
+    const t = setTimeout(dismissToast, Math.min(10_000, 5000 + count * 1000))
     return () => clearTimeout(t)
-  }, [first])
-  if (!first) return null
+  }, [key, count])
+  if (count === 0) return null
+  const one = count === 1 ? badges[0] : null
   return (
     <div className="fixed bottom-4 right-4 z-50 flex w-80 animate-[toast-in_.35s_ease-out] items-center gap-3 rounded-2xl bg-stone-900 p-3 text-white shadow-2xl ring-1 ring-white/10" role="status">
-      <Badge a={first} size={48} />
+      {one ? (
+        <Badge a={one} size={48} />
+      ) : (
+        <div className="flex shrink-0 -space-x-4">
+          {badges.slice(0, 3).map((a) => (
+            <Badge key={a.id} a={a} size={40} />
+          ))}
+        </div>
+      )}
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#e0b13a]">Achievement unlocked</div>
-        <div className="font-bold">{first.name}</div>
-        <div className="truncate text-xs text-stone-400">{first.description}</div>
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#e0b13a]">{one ? 'Achievement unlocked' : `${count} new badges`}</div>
+        <div className="truncate font-bold">{one ? one.name : badges.map((a) => a.name).join(', ')}</div>
+        <div className="truncate text-xs text-stone-400">{one ? one.description : 'See them all on the Stats page'}</div>
       </div>
-      <button className="self-start text-stone-400 hover:text-white" onClick={() => dismissToast(first.id)} aria-label="Dismiss">
+      <button className="self-start text-stone-400 hover:text-white" onClick={dismissToast} aria-label="Dismiss">
         <X size={16} />
       </button>
     </div>

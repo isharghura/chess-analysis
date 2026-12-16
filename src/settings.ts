@@ -41,6 +41,8 @@ export interface Settings {
   maiaModel: MaiaModel
   /** Rating used when the game has no ratings, or for the "custom" chip. */
   maiaRating: number
+  /** Pop-ups when you unlock a badge: with a sound, without, or none at all. */
+  achievementPopups: 'on' | 'silent' | 'off'
 }
 
 const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   humanMoves: false,
   maiaModel: 'small',
   maiaRating: 1500,
+  achievementPopups: 'on',
 }
 
 interface SettingsStore extends Settings {
