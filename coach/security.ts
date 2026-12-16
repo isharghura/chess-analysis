@@ -1,14 +1,16 @@
 import { timingSafeEqual } from 'node:crypto'
 
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
+/** The official deployment. It still needs your pairing code. */
+export const OFFICIAL_ORIGIN = 'https://check-yourself-5ig.pages.dev'
 
 /**
  * Pages allowed to talk to the bridge: the app on this machine (any port),
- * plus anything listed in COACH_ORIGINS (e.g. your Cloudflare Pages URL).
+ * the official site, plus anything listed in COACH_ORIGINS (your own copy).
  */
 export function originAllowed(origin: string | undefined, extra: string[]): boolean {
   if (!origin) return false
-  if (LOCAL.test(origin)) return true
+  if (LOCAL.test(origin) || origin === OFFICIAL_ORIGIN) return true
   return extra.some((o) => o.replace(/\/+$/, '') === origin)
 }
 

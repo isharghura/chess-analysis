@@ -284,8 +284,8 @@ function PairCard({ error }: { error: string | null }) {
       </ol>
       {error && <div className="rounded-md bg-[var(--loss)]/10 p-2 text-xs text-[var(--loss)]">{error}</div>}
       <p className="text-xs text-stone-500">
-        Safari may block the connection to your computer; use Chrome or Firefox. On a hosted copy of the app, start the bridge with{' '}
-        <code className="font-mono">COACH_ORIGINS=https://your-site</code>.
+        Safari may block the connection to your computer; use Chrome or Firefox. This works on the official site too. On your own hosted copy, start
+        the bridge with <code className="font-mono">COACH_ORIGINS=https://your-copy.pages.dev</code>.
       </p>
     </div>
   )

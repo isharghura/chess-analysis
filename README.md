@@ -1,5 +1,7 @@
 # Check Yourself
 
+**Live:** https://check-yourself-5ig.pages.dev
+
 *…before you wreck yourself.*
 
 Free, open-source chess game review. Import your games from **chess.com** or **lichess** with just a username, see every move classified (Brilliant → Blunder) with accuracy and key moments, explore your stats and openings, and train on puzzles built from your own mistakes.
@@ -106,7 +108,7 @@ Options (environment variables):
 
 | Variable | Default | What |
 | --- | --- | --- |
-| `COACH_ORIGINS` | – | Extra sites allowed to connect, comma-separated, e.g. `https://check-yourself.pages.dev`. Pages on `localhost` are always allowed. |
+| `COACH_ORIGINS` | – | Extra sites allowed to connect, comma-separated, e.g. `https://my-copy.pages.dev`. Pages on `localhost` and the official site are always allowed. |
 | `COACH_MODEL` | Claude Code's default | Model alias for the coach, e.g. `sonnet` for faster replies |
 | `COACH_PORT` | `7317` | Port (the app expects 7317) |
 
@@ -134,7 +136,7 @@ The free plan covers this app: unlimited bandwidth and requests for static files
    - Framework preset: **None**
    - Build command: `npm run build`
    - Build output directory: `dist`
-   - Node version comes from `.node-version` (22).
+   - Node version comes from `.node-version` (24).
 4. **Save and Deploy.** You get `https://<project>.pages.dev`, and every push to `main` redeploys. Pull requests get preview URLs.
 
 To deploy from your machine instead: `npm run build && npx wrangler pages deploy` (uses `wrangler.toml`).
@@ -145,7 +147,7 @@ How the pieces fit:
 - Unknown paths fall back to `index.html` (SPA routing).
 - Every file is under the 25 MiB per-file limit. The largest is the 14 MB ONNX runtime for Maia.
 
-These were checked locally with `wrangler pages dev`: the headers are served, `crossOriginIsolated` is true, and the proxy returns archives.
+The live site (https://check-yourself-5ig.pages.dev) is deployed this way: the headers are served, `crossOriginIsolated` is true, and the proxy returns archives.
 
 ### Vercel
 
