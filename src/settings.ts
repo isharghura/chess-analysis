@@ -25,7 +25,6 @@ export interface Settings {
   useTablebase: boolean
   boardTheme: string
   pieceSet: string
-  soundSet: string
   volume: number
   coordinates: boolean
   animationMs: number
@@ -61,7 +60,6 @@ export const DEFAULT_SETTINGS: Settings = {
   useTablebase: true,
   boardTheme: 'brown',
   pieceSet: 'cburnett',
-  soundSet: 'recorded',
   volume: 0.7,
   coordinates: true,
   animationMs: 200,
@@ -106,15 +104,16 @@ export const useSettings = create<SettingsStore>()(
     }),
     {
       name: 'chess-analysis-settings',
-      version: 4,
-      // v2 added `friends`. v3 made the synthesised "wood" set the default, so
-      // anyone still on the old default moves to it once.
+      version: 5,
+      // v2 added `friends`. v5 dropped the choice of sound set: everyone hears
+      // lichess's SFX set, and anyone who had sound off keeps it off via volume.
       migrate: (state, version) => {
-        const s = { ...(state as Partial<Settings>) }
+        const s = { ...(state as Partial<Settings> & { soundSet?: string }) }
         s.friends ??= []
-        if (version < 3 && (s.soundSet === undefined || s.soundSet === 'sfx')) s.soundSet = 'wood'
-        // v4: the recorded set replaces the synthesised Wood as the default.
-        if (version < 4 && s.soundSet === 'wood') s.soundSet = 'recorded'
+        if (version < 5) {
+          if (s.soundSet === 'off') s.volume = 0
+          delete s.soundSet
+        }
         return s as SettingsStore
       },
     },

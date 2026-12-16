@@ -55,7 +55,7 @@ Stockfish runs in your browser via WebAssembly. Your data stays in your browser 
   - Spaced-repetition review queue and a local puzzle rating.
 - **Look and feel**:
   - lichess-style board (Chessground) with 9 board themes and 12 piece sets.
-  - Synthesised board sounds (Wood, Felt, Marble; no sample files) plus 4 sets from lichess, with a preview in Settings. Light and dark UI, keyboard navigation (← → ↑ ↓, `f` to flip, space to play the best move).
+  - Board sounds from lichess's SFX set. Light and dark UI, keyboard navigation (← → ↑ ↓, `f` to flip, space to play the best move).
 - **Compare with a friend**:
   - Import a friend's chess.com or lichess games; they're kept apart from yours.
   - Compare side by side: ratings on one chart, results, accuracy and error rates, game length, time per move, how games end.

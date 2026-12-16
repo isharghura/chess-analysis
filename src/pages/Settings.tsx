@@ -2,20 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { canUseThreads, ENGINE_INFO } from '../engine/engine'
 import type { EngineFlavor } from '../engine/types'
 import { clearAll, exportData, importData } from '../db/db'
-import { BOARD_THEMES, PIECE_SETS, SOUND_SETS, boardSvg } from '../theme/boards'
-import { playSound, type SoundName } from '../theme/sound'
-
-const PREVIEW: [SoundName, string][] = [
-  ['move', 'Move'],
-  ['capture', 'Capture'],
-  ['castle', 'Castle'],
-  ['check', 'Check'],
-  ['promote', 'Promote'],
-  ['gameEnd', 'Checkmate'],
-  ['correct', 'Correct'],
-  ['error', 'Wrong'],
-  ['lowTime', 'Low time'],
-]
+import { BOARD_THEMES, PIECE_SETS, boardSvg } from '../theme/boards'
+import { playSound } from '../theme/sound'
 import { DEFAULT_SETTINGS, useSettings } from '../settings'
 import { deleteMaiaModels, isMaiaCached, useMaiaStatus } from '../maia/client'
 import { MAIA_MODELS, type MaiaModel } from '../maia/models'
@@ -216,34 +204,6 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="Sound">
-        <div className="flex flex-wrap gap-2">
-          {SOUND_SETS.map((set) => (
-            <button
-              key={set.id}
-              title={set.note}
-              onClick={() => {
-                s.set({ soundSet: set.id })
-                setTimeout(() => {
-                  playSound('move', set.id)
-                  setTimeout(() => playSound('capture', set.id), 380)
-                }, 0)
-              }}
-              className={`btn ${s.soundSet === set.id ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
-            >
-              {set.name}
-            </button>
-          ))}
-        </div>
-        {s.soundSet !== 'off' && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="mr-1 text-stone-500">Try:</span>
-            {PREVIEW.map(([name, label]) => (
-              <button key={name} className="chip bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10" onClick={() => playSound(name)}>
-                ▶ {label}
-              </button>
-            ))}
-          </div>
-        )}
         <Row label="Volume">
           <input
             type="range"
