@@ -141,7 +141,7 @@ export function PuzzleSolver(props: {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100vh - 140px))' }}>
+      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100dvh - 140px))' }}>
         <Board
           fen={fen}
           orientation={solverColor}

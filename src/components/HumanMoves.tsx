@@ -19,6 +19,8 @@ export interface HumanMovesProps {
   /** The mainline move that led here, to say how human it was. */
   last?: { fenBefore: string; uci: string; san: string; cls?: MoveClass; bestUci?: string; bestSan?: string }
   onHover: (uci: string | null) => void
+  /** The move whose arrow is showing, if it was picked by a tap. */
+  selected?: string | null
 }
 
 const pct = (p: number) => `${p < 0.01 && p > 0 ? '<1' : Math.round(p * 100)}%`
@@ -98,12 +100,15 @@ export function HumanMoves(props: HumanMovesProps) {
 
       {here && (
         <>
-          <div className="space-y-0.5" onMouseLeave={() => props.onHover(null)}>
+          <div className="space-y-0.5" onPointerLeave={(e) => e.pointerType === 'mouse' && props.onHover(null)}>
             {here.moves.slice(0, 4).map((m) => (
               <div
                 key={m.uci}
-                className="grid cursor-default grid-cols-[3.5rem_1fr_2.5rem] items-center gap-2 rounded px-1 py-0.5 hover:bg-black/5 dark:hover:bg-white/5"
-                onMouseEnter={() => props.onHover(m.uci)}
+                role="button"
+                className={`grid cursor-default grid-cols-[3.5rem_1fr_2.5rem] items-center gap-2 rounded px-1 py-1 hover:bg-black/5 sm:py-0.5 dark:hover:bg-white/5 ${props.selected === m.uci ? 'bg-black/5 dark:bg-white/5' : ''}`}
+                onPointerEnter={(e) => e.pointerType === 'mouse' && props.onHover(m.uci)}
+                // Touch has no hover: a tap shows the arrow, a second tap hides it.
+                onPointerDown={(e) => e.pointerType !== 'mouse' && props.onHover(props.selected === m.uci ? null : m.uci)}
               >
                 <span className="font-mono text-[13px] font-semibold">{m.san}</span>
                 <span className="flex items-center gap-1.5">

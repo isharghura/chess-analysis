@@ -35,6 +35,9 @@ body,
 
 body {
   @apply bg-stone-100 text-stone-900 antialiased dark:bg-[#1f1e1c] dark:text-stone-100;
+  /* viewport-fit=cover: keep content out from under the notch when a phone is on its side. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* ---------- Board ---------- */
@@ -203,6 +206,16 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Taps on controls: no double-tap zoom (quick taps on ▶ zoomed the page on iOS) and no grey flash. */
+button,
+a,
+label,
+select,
+[role='button'] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* iOS Safari zooms the page into any focused field under 16px. Unlayered, so it beats text-xs/text-sm. */

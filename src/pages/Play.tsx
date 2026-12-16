@@ -9,6 +9,7 @@ import { db } from '../db/db'
 import { isFriendGame } from '../import/owner'
 import { legalDests } from '../lib/chess'
 import { scrollWithin } from '../lib/scroll'
+import { useWakeLock } from '../lib/wakeLock'
 import { loadMaia, predictMaia, useMaiaStatus } from '../maia/client'
 import { botGameRecord, clockOf, outcomeOf, pickMove, thinkTime, TIME_CONTROLS, type Outcome } from '../play/bot'
 import { accountKey, useSettings } from '../settings'
@@ -37,6 +38,19 @@ interface Game {
 
 const START = new Chess().fen()
 const SETUP_KEY = 'play-setup'
+/** The game in progress, so leaving the page (or the phone unloading a background tab) doesn't lose it. */
+const CURRENT_KEY = 'play-current'
+
+function restoreGame(): Game | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(CURRENT_KEY) ?? 'null') as Game | null
+    if (!g || g.outcome || !Array.isArray(g.fens) || !g.fens.length || g.sans.length !== g.fens.length - 1) return null
+    // The clock was paused while you were away.
+    return { ...g, turnStart: Date.now() }
+  } catch {
+    return null
+  }
+}
 
 export default function PlayPage() {
   const settings = useSettings()
@@ -49,11 +63,17 @@ export default function PlayPage() {
       return { botRating: 1500, color: 'random', tc: '-' }
     }
   })
-  const [game, setGame] = useState<Game | null>(null)
+  const [game, setGame] = useState<Game | null>(restoreGame)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [thinking, setThinking] = useState(false)
   const maia = useMaiaStatus()
+
+  useEffect(() => {
+    if (game && !game.outcome) localStorage.setItem(CURRENT_KEY, JSON.stringify(game))
+    else localStorage.removeItem(CURRENT_KEY)
+  }, [game])
+  useWakeLock(!!game && !game.outcome)
 
   // ---- Clocks ----
   const clock = game ? clockOf(game.tc) : null
@@ -227,7 +247,7 @@ export default function PlayPage() {
 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_380px] lg:p-5">
-      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100vh - 150px))' }}>
+      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100dvh - 150px))' }}>
         <Bar
           icon={<Bot size={16} />}
           name={`Maia bot`}
@@ -242,7 +262,8 @@ export default function PlayPage() {
         <Bar name={settings.accounts[0]?.username ?? 'You'} rating={myRating} clock={left(userSide)} active={!!game && !game.outcome && turn === userSide} />
       </div>
 
-      <div className="card flex flex-col gap-4 self-start p-4">
+      {/* Phones: before a game, the setup (and its Play button) comes first, not under an empty board. */}
+      <div className={`card flex flex-col gap-4 self-start p-4 ${game ? '' : 'order-first lg:order-none'}`}>
         {!game ? (
           <SetupPanel setup={setup} onChange={setSetup} onStart={() => start(setup)} loading={loading} myRating={myRating} />
         ) : (
@@ -277,12 +298,7 @@ export default function PlayPage() {
                       <Undo2 size={15} /> Take back
                     </button>
                   )}
-                  <button
-                    className="btn-ghost flex flex-1 items-center justify-center gap-1.5"
-                    onClick={() => finish(game, { result: game.userColor === 'white' ? '0-1' : '1-0', termination: 'resignation' })}
-                  >
-                    <Flag size={15} /> Resign
-                  </button>
+                  <ResignButton onResign={() => finish(game, { result: game.userColor === 'white' ? '0-1' : '1-0', termination: 'resignation' })} />
                 </>
               )}
             </div>
@@ -388,6 +404,24 @@ function SetupPanel(props: { setup: Setup; onChange: (s: Setup) => void; onStart
       </button>
       <p className="text-xs text-stone-500">Games are saved to your game list, so you can review them. They don’t count toward your stats.</p>
     </>
+  )
+}
+
+/** Two taps to resign: on a phone it sits right where a stray thumb lands. */
+function ResignButton({ onResign }: { onResign: () => void }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 3000)
+    return () => clearTimeout(t)
+  }, [armed])
+  return (
+    <button
+      className={`btn-ghost flex flex-1 items-center justify-center gap-1.5 ${armed ? 'bg-[var(--loss)]! text-white' : ''}`}
+      onClick={() => (armed ? onResign() : setArmed(true))}
+    >
+      <Flag size={15} /> {armed ? 'Really resign?' : 'Resign'}
+    </button>
   )
 }
 
