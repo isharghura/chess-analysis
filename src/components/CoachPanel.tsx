@@ -2,6 +2,7 @@ import { ArrowUp, Eye, GraduationCap, Loader2, PenLine, RotateCcw, Sparkles, Squ
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ask, pair, resetThread, retry, setLive, stop, unpair, useCoach, useCoachLink, type ChatMsg } from '../coach/client'
 import type { BoardToolName } from '../coach/protocol'
+import { scrollWithin } from '../lib/scroll'
 
 const TOOL_NOTE: Partial<Record<BoardToolName, { icon: typeof PenLine; text: string }>> = {
   draw: { icon: PenLine, text: 'Drew on the board' },
@@ -32,7 +33,7 @@ export function CoachPanel(props: {
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
+    scrollWithin(end.current, 'end')
   }, [msgs])
 
   if (status === 'unpaired' || status === 'denied') return <PairCard error={status === 'denied' ? error : null} />

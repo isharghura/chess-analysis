@@ -8,6 +8,7 @@ import { Board, type Promotion } from '../components/board/Board'
 import { db } from '../db/db'
 import { isFriendGame } from '../import/owner'
 import { legalDests } from '../lib/chess'
+import { scrollWithin } from '../lib/scroll'
 import { loadMaia, predictMaia, useMaiaStatus } from '../maia/client'
 import { botGameRecord, clockOf, outcomeOf, pickMove, thinkTime, TIME_CONTROLS, type Outcome } from '../play/bot'
 import { accountKey, useSettings } from '../settings'
@@ -412,7 +413,7 @@ function ResultCard({ game, onReview }: { game: Game; onReview: () => void }) {
 function MoveTable({ sans }: { sans: string[] }) {
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'nearest' })
+    scrollWithin(end.current)
   }, [sans.length])
   const rows: [string, string?][] = []
   for (let i = 0; i < sans.length; i += 2) rows.push([sans[i], sans[i + 1]])

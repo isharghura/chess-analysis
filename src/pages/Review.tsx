@@ -377,7 +377,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-5">
       {/* Board column */}
-      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100vh - 170px))' }}>
+      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100dvh - 170px))' }}>
         <PlayerBar game={game} color={topPlayer} clock={clockAt(topPlayer)} accuracy={summary?.accuracy[colorName(topPlayer)]} />
         <div className="my-1.5 flex gap-2">
           <div className="flex">
@@ -405,10 +405,16 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           <NavButton label="⏭" title="End (↓)" onClick={() => goto(n)} />
           <NavButton label="⇅" title="Flip board (f)" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} />
         </div>
+        {/* On a phone the panel is below the fold: keep the verdict on the move next to the board. */}
+        {review && !(retry && retryTarget) && (
+          <div className="mt-3 lg:hidden">
+            <CoachCard review={review} />
+          </div>
+        )}
       </div>
 
       {/* Side panel */}
-      <div className="card flex max-h-[calc(100vh-110px)] min-h-[500px] flex-col overflow-hidden">
+      <div className="card flex max-h-[calc(100dvh-60px)] min-h-[500px] flex-col overflow-hidden lg:max-h-[calc(100dvh-110px)]">
         <div className="flex border-b border-black/5 dark:border-white/5">
           {(['review', 'moves', 'coach'] as const).map((t) => (
             <button
@@ -473,7 +479,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             />
           ) : (
             <>
-              {review && <CoachCard review={review} />}
+              {review && (
+                <div className="hidden lg:block">
+                  <CoachCard review={review} />
+                </div>
+              )}
               {tab === 'review' && summary && ply === 0 && !variation && (
                 <ReviewSummary
                   game={game}
@@ -592,7 +602,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
 
 function NavButton(props: { label: string; title: string; onClick: () => void }) {
   return (
-    <button className="btn-ghost h-10 w-14 text-lg" title={props.title} onClick={props.onClick}>
+    <button className="btn-ghost h-11 flex-1 text-lg sm:h-10 sm:w-14 sm:flex-none" title={props.title} onClick={props.onClick}>
       {props.label}
     </button>
   )

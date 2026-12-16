@@ -143,7 +143,7 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
       <InsightCards items={found} />
 
       {/* Headline tiles */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Tile icon={Gamepad2} label="Games" value={total(o.all).toLocaleString()} sub={`${reviewedCount} reviewed`} />
         <Tile
           icon={Trophy}
@@ -225,7 +225,7 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
           )}
         </Card>
         <Card title="Results" icon={Trophy}>
-          <div className="mb-4 flex items-center justify-around gap-2">
+          <div className="mb-4 flex flex-wrap items-center justify-around gap-2">
             {(['white', 'black'] as const).map((c) => (
               <div key={c} className="flex flex-col items-center gap-1.5">
                 <WdlDonut w={o.byColor[c]} size={96} label={`${total(o.byColor[c])} games`} />
@@ -375,9 +375,9 @@ function OpeningTable(props: {
       <thead>
         <tr className="text-left text-xs text-stone-500">
           <th className="pb-2 font-medium">Opening</th>
-          <th className="w-14 pb-2 text-right font-medium">Games</th>
-          <th className="w-20 pb-2 pl-3 font-medium">Results</th>
-          <th className="w-14 pb-2 text-right font-medium">Score</th>
+          <th className="w-12 pb-2 text-right font-medium sm:w-14">Games</th>
+          <th className="hidden w-20 pb-2 pl-3 font-medium sm:table-cell">Results</th>
+          <th className="w-12 pb-2 text-right font-medium sm:w-14">Score</th>
           <th className="w-14 pb-2 text-right font-medium" title="Average accuracy in reviewed games">
             Acc.
           </th>
@@ -396,11 +396,11 @@ function OpeningTable(props: {
                     const fen = props.fenOf(r.name)
                     return fen ? <MiniBoard fen={fen} size={34} orientation={props.color} /> : <span className="h-[34px] w-[34px] shrink-0 rounded-[3px] bg-black/5 dark:bg-white/5" />
                   })()}
-                  <span className="truncate">{r.name}</span>
+                  <span className="line-clamp-2 leading-snug sm:line-clamp-1">{r.name}</span>
                 </span>
               </td>
               <td className="py-1.5 text-right tabular-nums">{r.games}</td>
-              <td className="py-1.5 pl-3">
+              <td className="hidden py-1.5 pl-3 sm:table-cell">
                 <WdlBar w={r.wdl} />
               </td>
               <td className="py-1.5 text-right tabular-nums">{score(r.wdl).toFixed(0)}%</td>

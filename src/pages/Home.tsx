@@ -66,9 +66,9 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row">
           <input
-            className="input flex-1 text-base"
+            className="input min-w-0 flex-1 text-base"
             placeholder={`Your ${platform === 'chesscom' ? 'chess.com' : 'lichess'} username`}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
@@ -76,7 +76,7 @@ export default function Home() {
             autoCorrect="off"
             spellCheck={false}
           />
-          <button className="btn-primary px-6 text-base" disabled={!!imp.running || !username.trim()}>
+          <button className="btn-primary py-2.5 px-6 text-base sm:py-1.5" disabled={!!imp.running || !username.trim()}>
             {imp.running ? 'Importing…' : 'Import games'}
           </button>
         </div>

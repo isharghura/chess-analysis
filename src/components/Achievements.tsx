@@ -160,7 +160,7 @@ export function AchievementToasts() {
   if (count === 0) return null
   const one = count === 1 ? badges[0] : null
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex w-80 animate-[toast-in_.35s_ease-out] items-center gap-3 rounded-2xl bg-stone-900 p-3 text-white shadow-2xl ring-1 ring-white/10" role="status">
+    <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 flex sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-80 animate-[toast-in_.35s_ease-out] items-center gap-3 rounded-2xl bg-stone-900 p-3 text-white shadow-2xl ring-1 ring-white/10" role="status">
       {one ? (
         <Badge a={one} size={48} />
       ) : (

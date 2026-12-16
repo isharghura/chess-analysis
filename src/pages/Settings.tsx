@@ -46,7 +46,7 @@ function Row(props: { label: string; children: React.ReactNode; note?: string })
         <div className="text-sm font-medium">{props.label}</div>
         {props.note && <div className="text-xs text-stone-500">{props.note}</div>}
       </div>
-      <div>{props.children}</div>
+      <div className="max-w-full">{props.children}</div>
     </div>
   )
 }
@@ -92,7 +92,7 @@ export default function SettingsPage() {
           })}
         </div>
         <Row label="Review depth" note={DEPTHS.find((d) => d.depth === s.reviewDepth)?.note ?? 'Custom depth'}>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {DEPTHS.map((d) => (
               <button
                 key={d.depth}

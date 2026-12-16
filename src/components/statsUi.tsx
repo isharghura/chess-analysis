@@ -29,10 +29,10 @@ export function Card(props: { title: string; icon?: LucideIcon; note?: string; a
 export function Tile(props: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: LucideIcon; accent?: string; visual?: React.ReactNode }) {
   const Icon = props.icon
   return (
-    <div className="card flex items-center gap-3 p-4">
+    <div className="card flex items-center gap-3 p-3 sm:p-4">
       {Icon && (
         <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+          className="hidden h-10 w-10 shrink-0 sm:flex items-center justify-center rounded-xl"
           style={{ background: `color-mix(in srgb, ${props.accent ?? 'var(--series-1)'} 16%, transparent)`, color: props.accent ?? 'var(--series-1)' }}
         >
           <Icon size={20} aria-hidden />
