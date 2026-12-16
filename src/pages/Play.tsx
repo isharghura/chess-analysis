@@ -96,7 +96,7 @@ export default function PlayPage() {
   const finish = useCallback(
     async (g: Game, outcome: Outcome) => {
       const userWon = outcome.result !== '1/2-1/2' && (outcome.result === '1-0') === (g.userColor === 'white')
-      playSound(outcome.result === '1/2-1/2' ? 'gameEnd' : userWon ? 'victory' : 'defeat')
+      playSound(outcome.result === '1/2-1/2' ? 'draw' : userWon ? 'victory' : 'defeat')
       const s = useSettings.getState()
       const rec = botGameRecord({
         sans: g.sans,

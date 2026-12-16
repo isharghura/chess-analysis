@@ -12,6 +12,7 @@ export type SoundName =
   | 'notify'
   | 'victory'
   | 'defeat'
+  | 'draw'
 
 /** lichess's SFX set (public/sounds). It has no castle or promotion sound, so those use Move. */
 const FILES: Record<SoundName, string> = {
@@ -26,6 +27,7 @@ const FILES: Record<SoundName, string> = {
   notify: 'GenericNotify',
   victory: 'Victory',
   defeat: 'Defeat',
+  draw: 'Draw',
 }
 
 let ctx: AudioContext | null = null
