@@ -2,18 +2,17 @@ import type { DrawShape } from '@lichess-org/chessground/draw'
 import { Chess } from 'chess.js'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ParsedGame } from '../analysis/reviewGame'
-import type { MoveClass, MoveReview } from '../analysis/types'
+import type { MoveClass, MoveReview, ReviewSummary } from '../analysis/types'
 import { CLASS_META } from '../components/classMeta'
 import type { GameRecord } from '../db/db'
 import { getEngine, type LiveLine } from '../engine/manager'
 import type { PositionEval } from '../engine/types'
-import { parseUci } from '../lib/chess'
 import { formatEval } from '../lib/format'
 import { loadMaia, predictMaia } from '../maia/client'
 import { useSettings } from '../settings'
 import { ask, coachSays, provideBoard, provideGlobal, useCoach } from './client'
 import { coachProfile } from './profile'
-import { parseLine, toShapes } from './board'
+import { moveLabel, parseLine, pvToSan, SYMBOL, toShapes } from './board'
 import type { DrawArgs } from './protocol'
 
 /** What the review page tells the coach about its board, refreshed every render. */
@@ -21,6 +20,7 @@ export interface CoachBoard {
   game: GameRecord
   parsed: ParsedGame
   reviews: MoveReview[] | undefined
+  summary: ReviewSummary | undefined
   positions: PositionEval[]
   ply: number
   fen: string
@@ -31,12 +31,10 @@ export interface CoachBoard {
   showLine: (basePly: number, uci: string[]) => void
 }
 
-const SYMBOL: Partial<Record<MoveClass, string>> = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '?', blunder: '??' }
 const LIVE_CLASSES = new Set<MoveClass>(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'])
 
 provideGlobal({ get_profile: () => coachProfile() })
 
-const moveLabel = (ply: number, san: string) => `${Math.ceil(ply / 2)}${ply % 2 === 1 ? '.' : '...'} ${san}`
 const sideName = (c: 'w' | 'b') => (c === 'w' ? 'White' : 'Black')
 
 /** The [Board] block sent with every question, so most answers need no tool call. */
@@ -65,19 +63,6 @@ export function boardContext(b: CoachBoard): string {
   if (b.variation) lines.push(`The student is exploring a side line from ply ${b.variation.basePly}: ${b.variation.sans.slice(0, b.variation.idx).join(' ')}`)
   lines.push(`FEN on the board: ${b.fen} (${b.fen.split(' ')[1] === 'w' ? 'White' : 'Black'} to move)`)
   return lines.join('\n')
-}
-
-function pvToSan(fen: string, pv: string[], max = 10): string[] {
-  const c = new Chess(fen)
-  const out: string[] = []
-  for (const u of pv.slice(0, max)) {
-    try {
-      out.push(c.move(parseUci(u)).san)
-    } catch {
-      break
-    }
-  }
-  return out
 }
 
 function getState(b: CoachBoard) {

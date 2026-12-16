@@ -19,6 +19,7 @@ import { moveQuip } from '../lib/quips'
 import { CoachPanel } from '../components/CoachPanel'
 import { checkAchievementsSoon } from '../achievements/store'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
+import { gamePrompt } from '../coach/prompt'
 import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, GraduationCap, type LucideIcon } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { getEngine, useLiveAnalysis } from '../engine/manager'
@@ -276,6 +277,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       game,
       parsed,
       reviews,
+      summary: savedAnalysis?.summary,
       positions,
       ply,
       fen,
@@ -297,6 +299,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   })
   const coachShapes = useBoardCoach(coachBoard, thread, { ply, fen, onVariation: !!variation, reviewed: !!reviews })
   const coachContext = () => (coachBoard.current ? boardContext(coachBoard.current) : '')
+  const coachPrompt = () => (coachBoard.current ? gamePrompt(coachBoard.current) : '')
   const where = variation ? 'in this side line' : ply === 0 ? 'at the start' : `after ${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'} ${parsed.moves[ply - 1].san}`
 
   // ---- Retry mistakes ----
@@ -470,7 +473,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         </div>
 
         {tab === 'coach' ? (
-          <CoachPanel thread={thread} context={coachContext} where={where} />
+          <CoachPanel thread={thread} context={coachContext} where={where} prompt={coachPrompt} />
         ) : (
         <>
         <div className="no-scrollbar flex-1 space-y-4 overflow-y-auto p-4">
