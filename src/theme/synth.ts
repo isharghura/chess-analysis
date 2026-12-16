@@ -164,6 +164,18 @@ function thud(ctx: BaseAudioContext, out: AudioNode, at: number) {
 }
 
 /** Schedule `name` on `out` starting at `at` (seconds, context time). */
+/** The tonal part of check, promote and game end, played over a knock (synthesised or recorded). */
+export function chime(ctx: BaseAudioContext, out: AudioNode, name: SynthSound, at = ctx.currentTime) {
+  if (name === 'check') {
+    tone(ctx, out, 784, at + 0.05, 0.22, 0.12)
+    tone(ctx, out, 1175, at + 0.11, 0.3, 0.12)
+  } else if (name === 'promote') {
+    ;[659, 880, 1319].forEach((f, i) => tone(ctx, out, f, at + 0.06 + i * 0.07, 0.35, 0.12))
+  } else if (name === 'gameEnd') {
+    ;[523, 659, 784].forEach((f) => tone(ctx, out, f, at + 0.08, 1.1, 0.1))
+  }
+}
+
 export function synthesize(ctx: BaseAudioContext, out: AudioNode, set: string, name: SynthSound, at = ctx.currentTime) {
   const m = MATERIALS[set] ?? MATERIALS.wood
   switch (name) {
@@ -178,15 +190,13 @@ export function synthesize(ctx: BaseAudioContext, out: AudioNode, set: string, n
       return knock(ctx, out, m, at + 0.085, 0.9, 0.92)
     case 'check':
       knock(ctx, out, m, at, 1.1)
-      tone(ctx, out, 784, at + 0.05, 0.22, 0.12)
-      return tone(ctx, out, 1175, at + 0.11, 0.3, 0.12)
+      return chime(ctx, out, name, at)
     case 'promote':
       knock(ctx, out, m, at)
-      ;[659, 880, 1319].forEach((f, i) => tone(ctx, out, f, at + 0.06 + i * 0.07, 0.35, 0.12))
-      return
+      return chime(ctx, out, name, at)
     case 'gameEnd':
       knock(ctx, out, m, at, 1.2)
-      return [523, 659, 784].forEach((f) => tone(ctx, out, f, at + 0.08, 1.1, 0.1))
+      return chime(ctx, out, name, at)
     case 'correct':
       tone(ctx, out, 880, at, 0.18, 0.16)
       return tone(ctx, out, 1319, at + 0.09, 0.32, 0.16)

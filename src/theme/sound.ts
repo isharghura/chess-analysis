@@ -1,5 +1,5 @@
 import { useSettings } from '../settings'
-import { SYNTH_SETS, synthesize, type SynthSound } from './synth'
+import { SYNTH_SETS, chime, synthesize, type SynthSound } from './synth'
 
 export type SoundName = SynthSound
 
@@ -18,6 +18,16 @@ const FILES: Record<SoundName, string> = {
   defeat: 'Defeat',
   lowTime: 'LowTime',
 }
+
+/**
+ * Recorded sets: the board sounds are real recordings (WAV, so there's no MP3
+ * encoder delay before a click). Check, promote and game end are the move
+ * recording with the synth's chime on top; anything else uses the Wood synth.
+ */
+const RECORDED: Record<string, { files: Partial<Record<SoundName, string>>; fallback: string }> = {
+  recorded: { files: { move: 'move.wav', capture: 'capture.wav', castle: 'castle.wav' }, fallback: 'wood' },
+}
+const KNOCK_PLUS_CHIME: SoundName[] = ['check', 'promote', 'gameEnd']
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -65,7 +75,9 @@ const isSynth = (set: string) => SYNTH_SETS.includes(set)
 export function preloadSounds() {
   const set = useSettings.getState().soundSet
   if (set === 'off' || isSynth(set)) return
-  for (const f of ['Move', 'Capture', 'Check']) load(`/sounds/${set}/${f}.mp3`)
+  const rec = RECORDED[set]
+  if (rec) for (const f of Object.values(rec.files)) load(`/sounds/${set}/${f}`)
+  else for (const f of ['Move', 'Capture', 'Check']) load(`/sounds/${set}/${f}.mp3`)
 }
 
 export async function playSound(name: SoundName, set = useSettings.getState().soundSet) {
@@ -78,11 +90,27 @@ export async function playSound(name: SoundName, set = useSettings.getState().so
     synthesize(ctx, master, set, name)
     return
   }
+  const rec = RECORDED[set]
+  if (rec) {
+    const knock = KNOCK_PLUS_CHIME.includes(name)
+    const file = rec.files[knock ? 'move' : name]
+    if (!file) return synthesize(ctx, master, rec.fallback, name)
+    const buffer = await load(`/sounds/${set}/${file}`)
+    if (!buffer) return synthesize(ctx, master, rec.fallback, name)
+    play(ctx, master, buffer)
+    if (knock) chime(ctx, master, name)
+    return
+  }
   const buffer = await load(`/sounds/${set}/${FILES[name]}.mp3`)
-  if (!buffer) return
+  if (buffer) play(ctx, master, buffer)
+}
+
+function play(ctx: AudioContext, out: AudioNode, buffer: AudioBuffer) {
   const src = ctx.createBufferSource()
   src.buffer = buffer
-  src.connect(master)
+  // A touch of pitch variety so repeated moves don't sound like a loop.
+  src.playbackRate.value = 0.97 + Math.random() * 0.06
+  src.connect(out)
   src.start()
 }
 
