@@ -42,11 +42,3 @@ Win-probability and accuracy formulas follow [lichess](https://github.com/liches
 | rhosgfx | RhosGFX | CC0 1.0 |
 
 Piece sets that lila lists under non-commercial or "freeware" terms are deliberately not included.
-
-## Sounds (`public/sounds`)
-
-| Set | Author | License |
-| --- | --- | --- |
-| lichess SFX | [Enigmahack](https://github.com/Enigmahack) | AGPLv3+ |
-
-lichess's default "standard" sound set is not freely licensed, so it is not included. The SFX set's Error and OutOfBound are links to that standard set, so they are left out too.

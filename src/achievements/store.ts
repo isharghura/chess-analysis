@@ -5,9 +5,8 @@ import { useImport } from '../import/importStore'
 import { isFriendGame } from '../import/owner'
 import { usePuzzleFinder } from '../puzzles/find'
 import { accountKey, useSettings } from '../settings'
-import { playSound } from '../theme/sound'
 import { computeAchievements, type Achievement, type AchievementInput } from './achievements'
-import { decideNotice, shouldPlaySound } from './notify'
+import { decideNotice } from './notify'
 
 const SEEN_KEY = 'achievements-seen'
 
@@ -47,8 +46,6 @@ function busy(): boolean {
   return !!useImport.getState().running || b.queue.length + b.active.length > 0 || usePuzzleFinder.getState().running
 }
 
-let lastSound = 0
-
 /**
  * Compare the badges you have now with the ones you've been shown, and
  * announce the new ones in a single pop-up. The first run only records
@@ -73,11 +70,6 @@ export function noticeAchievements(list: Achievement[]) {
     badges: [...s.badges.filter((a) => !d.fresh.includes(a.id)), ...fresh],
     key: s.key + 1,
   }))
-  const now = Date.now()
-  if (shouldPlaySound(mode, now, lastSound)) {
-    lastSound = now
-    playSound('notify')
-  }
 }
 
 let pending: ReturnType<typeof setTimeout> | null = null

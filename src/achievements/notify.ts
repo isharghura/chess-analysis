@@ -1,6 +1,6 @@
 // When to show achievement pop-ups. Pure, so it can be tested without a browser.
 
-export type PopupMode = 'on' | 'silent' | 'off'
+export type PopupMode = 'on' | 'off'
 
 export interface NoticeDecision {
   /** Badges to announce now, all in one pop-up. */
@@ -25,11 +25,4 @@ export function decideNotice(unlocked: string[], seenRaw: string[] | null, busy:
   // Badges trickle in while 20 games are reviewed one by one: wait and announce them together.
   if (busy && mode !== 'off') return { fresh: [], seen: null, defer: true }
   return { fresh: mode === 'off' ? [] : fresh, seen: [...seen, ...fresh], defer: false }
-}
-
-/** At most one achievement sound in this many milliseconds. */
-export const SOUND_GAP_MS = 30_000
-
-export function shouldPlaySound(mode: PopupMode, now: number, lastSound: number): boolean {
-  return mode === 'on' && now - lastSound >= SOUND_GAP_MS
 }

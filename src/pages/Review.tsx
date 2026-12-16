@@ -31,7 +31,6 @@ import { useSwipe } from '../lib/swipe'
 import { useWakeLock } from '../lib/wakeLock'
 import { encodeShare, shareUrl } from '../share/share'
 import { useSettings } from '../settings'
-import { playSound, soundForSan } from '../theme/sound'
 import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
 
@@ -129,7 +128,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         createdAt: Date.now(),
         ...result,
       })
-      playSound('notify')
       checkAchievementsSoon()
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message)
@@ -162,13 +160,12 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
 
   // ---- Navigation ----
   const goto = useCallback(
-    (p: number, sound = true) => {
+    (p: number) => {
       const target = Math.max(0, Math.min(n, p))
       setVariation(null)
       setPly(target)
-      if (sound && target > 0 && target !== ply) playSound(soundForSan(parsed.moves[target - 1].san))
     },
-    [n, ply, parsed.moves],
+    [n],
   )
 
   const step = useCallback(
@@ -178,7 +175,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         if (idx < 0) return setVariation(null)
         if (idx > variation.moves.length) return
         setVariation({ ...variation, idx })
-        if (dir === 1) playSound(soundForSan(variation.moves[idx - 1].san))
         return
       }
       goto(ply + dir)
@@ -215,7 +211,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     try {
       mv = c.move({ from, to, promotion: promotion ?? 'q' })
     } catch {
-      playSound('error')
       return
     }
     const uci = moveToUci(mv)
@@ -228,11 +223,9 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         uci === retryTarget.bestUci ||
         (second && second.move === uci && Math.abs((second.cp ?? 0) - (best?.cp ?? 0)) <= 30 && second.mate === best?.mate)
       if (ok) {
-        playSound('correct')
         setVariation({ basePly: retryTarget.ply - 1, moves: [{ uci, san: mv.san, fen: c.fen(), from, to }], idx: 1 })
         setRetry({ ...retry, state: 'right' })
       } else {
-        playSound('error')
         setRetry({ ...retry, state: 'wrong' })
         setVariation(null)
         setPly(retryTarget.ply - 1)
@@ -245,7 +238,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       goto(ply + 1)
       return
     }
-    playSound(soundForSan(mv.san))
     const base = variation ?? { basePly: ply, moves: [], idx: 0 }
     const moves = [...base.moves.slice(0, base.idx), { uci, san: mv.san, fen: c.fen(), from, to }]
     setVariation({ basePly: base.basePly, moves, idx: moves.length })
@@ -266,7 +258,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     }
     if (moves.length === base.idx) return
     setVariation({ basePly: base.basePly, moves, idx: base.idx + 1 })
-    playSound(soundForSan(moves[base.idx].san))
   }
 
   // ---- Coach ----
@@ -294,7 +285,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         }
         setPly(basePly)
         setVariation({ basePly, moves, idx: moves.length })
-        playSound(soundForSan(moves[moves.length - 1].san))
       },
     }
   })

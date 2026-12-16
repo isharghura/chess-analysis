@@ -25,7 +25,6 @@ export interface Settings {
   useTablebase: boolean
   boardTheme: string
   pieceSet: string
-  volume: number
   coordinates: boolean
   animationMs: number
   uiTheme: 'dark' | 'light'
@@ -40,8 +39,8 @@ export interface Settings {
   maiaModel: MaiaModel
   /** Rating used when the game has no ratings, or for the "custom" chip. */
   maiaRating: number
-  /** Pop-ups when you unlock a badge: with a sound, without, or none at all. */
-  achievementPopups: 'on' | 'silent' | 'off'
+  /** Show a pop-up when you unlock a badge. */
+  achievementPopups: 'on' | 'off'
 }
 
 const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
@@ -60,7 +59,6 @@ export const DEFAULT_SETTINGS: Settings = {
   useTablebase: true,
   boardTheme: 'brown',
   pieceSet: 'cburnett',
-  volume: 0.7,
   coordinates: true,
   animationMs: 200,
   uiTheme: 'dark',
@@ -104,17 +102,16 @@ export const useSettings = create<SettingsStore>()(
     }),
     {
       name: 'chess-analysis-settings',
-      version: 5,
-      // v2 added `friends`. v5 dropped the choice of sound set: everyone hears
-      // lichess's SFX set, and anyone who had sound off keeps it off via volume.
-      migrate: (state, version) => {
-        const s = { ...(state as Partial<Settings> & { soundSet?: string }) }
+      version: 6,
+      // v2 added `friends`. v6 removed sound: drop the old sound settings, and
+      // "silent" achievement pop-ups are now plain "on".
+      migrate: (state) => {
+        const s = { ...(state as Record<string, unknown>) }
         s.friends ??= []
-        if (version < 5) {
-          if (s.soundSet === 'off') s.volume = 0
-          delete s.soundSet
-        }
-        return s as SettingsStore
+        delete s.soundSet
+        delete s.volume
+        if (s.achievementPopups === 'silent') s.achievementPopups = 'on'
+        return s as unknown as SettingsStore
       },
     },
   ),
