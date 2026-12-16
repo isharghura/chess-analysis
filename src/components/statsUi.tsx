@@ -1,16 +1,22 @@
+import type { LucideIcon } from 'lucide-react'
 import type React from 'react'
+import { terminationIcon } from './icons'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { score, total, type Wdl } from '../stats/compute'
 
 // Small building blocks shared by the Stats and Compare pages.
 
 
-export function Card(props: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Card(props: { title: string; icon?: LucideIcon; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  const Icon = props.icon
   return (
     <section className="card p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-semibold">{props.title}</h2>
+          <h2 className="flex items-center gap-2 font-semibold">
+            {Icon && <Icon size={16} className="text-stone-500" aria-hidden />}
+            {props.title}
+          </h2>
           {props.note && <p className="text-xs text-stone-500">{props.note}</p>}
         </div>
         {props.action}
@@ -20,12 +26,24 @@ export function Card(props: { title: string; note?: string; action?: React.React
   )
 }
 
-export function Tile(props: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+export function Tile(props: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: LucideIcon; accent?: string; visual?: React.ReactNode }) {
+  const Icon = props.icon
   return (
-    <div className="card p-4">
-      <div className="text-xs capitalize text-stone-500">{props.label}</div>
-      <div className="text-2xl font-bold tabular-nums">{props.value}</div>
-      {props.sub && <div className="text-xs text-stone-500">{props.sub}</div>}
+    <div className="card flex items-center gap-3 p-4">
+      {Icon && (
+        <div
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+          style={{ background: `color-mix(in srgb, ${props.accent ?? 'var(--series-1)'} 16%, transparent)`, color: props.accent ?? 'var(--series-1)' }}
+        >
+          <Icon size={20} aria-hidden />
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="text-xs capitalize text-stone-500">{props.label}</div>
+        <div className="text-2xl font-bold tabular-nums">{props.value}</div>
+        {props.sub && <div className="text-xs text-stone-500">{props.sub}</div>}
+      </div>
+      {props.visual && <div className="hidden shrink-0 sm:block">{props.visual}</div>}
     </div>
   )
 }
@@ -58,10 +76,10 @@ export function WdlBar({ w }: { w: Wdl }) {
   )
 }
 
-export function WdlRow({ label, w }: { label: string; w: Wdl }) {
+export function WdlRow({ label, w }: { label: React.ReactNode; w: Wdl }) {
   return (
     <div className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-3 text-sm">
-      <span className="truncate capitalize">{label}</span>
+      <span className="truncate">{label}</span>
       <WdlBar w={w} />
       <span className="w-28 text-right text-xs tabular-nums text-stone-500">
         {total(w) ? `${score(w).toFixed(0)}% · ${total(w)} games` : '—'}
@@ -70,21 +88,35 @@ export function WdlRow({ label, w }: { label: string; w: Wdl }) {
   )
 }
 
-export function TermList({ title, m }: { title: string; m: Map<string, number> }) {
+/** How games end, as icon rows with bars (share of the column's games). */
+export function TermList({ title, m, tone }: { title: string; m: Map<string, number>; tone: 'win' | 'loss' }) {
   const entries = [...m.entries()].sort((a, b) => b[1] - a[1])
   const sum = entries.reduce((s, [, n]) => s + n, 0) || 1
   return (
     <div>
-      <div className="mb-1 text-xs font-medium text-stone-500">{title}</div>
+      <div className="mb-2 text-xs font-medium text-stone-500">{title}</div>
       {entries.length === 0 && <div className="text-stone-500">—</div>}
-      {entries.map(([k, n]) => (
-        <div key={k} className="flex justify-between">
-          <span className="capitalize">{k}</span>
-          <span className="tabular-nums text-stone-500">
-            {n} ({((n / sum) * 100).toFixed(0)}%)
-          </span>
-        </div>
-      ))}
+      <div className="space-y-2">
+        {entries.slice(0, 6).map(([k, n]) => {
+          const Icon = terminationIcon(k)
+          return (
+            <div key={k} className="grid grid-cols-[1.25rem_1fr_auto] items-center gap-2" title={`${n} games (${((n / sum) * 100).toFixed(0)}%)`}>
+              <Icon size={15} className="text-stone-500" aria-hidden />
+              <div>
+                <div className="flex justify-between text-xs">
+                  <span className="capitalize">{k}</span>
+                </div>
+                <div className="mt-0.5 h-1.5 rounded-full bg-black/5 dark:bg-white/5">
+                  <div className="h-full rounded-full" style={{ width: `${(n / sum) * 100}%`, background: `var(--${tone})` }} />
+                </div>
+              </div>
+              <span className="w-12 text-right text-xs tabular-nums text-stone-500">
+                {((n / sum) * 100).toFixed(0)}%
+              </span>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

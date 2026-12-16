@@ -1,6 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useAchievements } from '../achievements/useAchievements'
+import { weeklyReport } from '../achievements/report'
+import { WeeklyReportCard } from '../components/Achievements'
 import { db } from '../db/db'
 import { useImport } from '../import/importStore'
 import { gameFromPgn } from '../import/pgn'
@@ -47,6 +50,8 @@ export default function Home() {
           browser — nothing to install, nothing to pay.
         </p>
       </div>
+
+      <HomeWeek />
 
       <form onSubmit={doImport} className="card space-y-4 p-5">
         <div className="flex gap-2">
@@ -138,4 +143,17 @@ export default function Home() {
       )}
     </div>
   )
+}
+
+function HomeWeek() {
+  const a = useAchievements()
+  const [weeksAgo, setWeeksAgo] = useState(0)
+  // The report is for "now"; fixed per page load.
+  const [now] = useState(() => Date.now())
+  const report = useMemo(
+    () => (a ? weeklyReport({ now, weeksAgo, games: a.input.games, analyses: a.input.analyses, puzzleAttempts: a.input.puzzleAttempts, achievements: a.list }) : null),
+    [a, now, weeksAgo],
+  )
+  if (!a || a.input.games.length === 0 || !report) return null
+  return <WeeklyReportCard r={report} onPrev={() => setWeeksAgo((w) => w + 1)} onNext={() => setWeeksAgo((w) => Math.max(0, w - 1))} canNext={weeksAgo > 0} />
 }

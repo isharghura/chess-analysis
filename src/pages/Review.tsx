@@ -12,12 +12,17 @@ import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
 import { HumanMoves } from '../components/HumanMoves'
 import { MoveList } from '../components/MoveList'
+import { ReviewSummary } from '../components/ReviewSummary'
+import { CoachPanel } from '../components/CoachPanel'
+import { checkAchievementsSoon } from '../achievements/store'
+import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
+import { GraduationCap } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { getEngine, useLiveAnalysis } from '../engine/manager'
 import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
 import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
-import { formatDate, formatEval, pct } from '../lib/format'
+import { formatEval, pct } from '../lib/format'
 import { encodeShare, shareUrl } from '../share/share'
 import { useSettings } from '../settings'
 import { playSound, soundForSan } from '../theme/sound'
@@ -79,7 +84,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const [error, setError] = useState<string | null>(null)
   const [liveOn, setLiveOn] = useState(true)
   const [hoverHuman, setHoverHuman] = useState<string | null>(null)
-  const [tab, setTab] = useState<'review' | 'moves'>('review')
+  const [tab, setTab] = useState<'review' | 'moves' | 'coach'>('review')
   const [retry, setRetry] = useState<{ queue: number[]; idx: number; state: 'ask' | 'wrong' | 'right' | 'shown' } | null>(null)
   const abort = useRef<AbortController | null>(null)
 
@@ -117,6 +122,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         ...result,
       })
       playSound('notify')
+      checkAchievementsSoon()
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message)
     } finally {
@@ -251,6 +257,37 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     playSound(soundForSan(moves[base.idx].san))
   }
 
+  // ---- Coach ----
+  const thread = `game:${game.id}`
+  const coachBoard = useRef<CoachBoard | null>(null)
+  useEffect(() => {
+    coachBoard.current = {
+      game,
+      parsed,
+      reviews,
+      positions,
+      ply,
+      fen,
+      variation: variation ? { basePly: variation.basePly, sans: variation.moves.map((m) => m.san), idx: variation.idx } : null,
+      liveLines: live.lines,
+      goto: (p) => goto(p),
+      showLine: (basePly, uci) => {
+        const c = new Chess(parsed.fens[basePly])
+        const moves: VarMove[] = []
+        for (const u of uci) {
+          const mv = c.move(parseUci(u))
+          moves.push({ uci: u, san: mv.san, fen: c.fen(), from: mv.from, to: mv.to })
+        }
+        setPly(basePly)
+        setVariation({ basePly, moves, idx: moves.length })
+        playSound(soundForSan(moves[moves.length - 1].san))
+      },
+    }
+  })
+  const coachShapes = useBoardCoach(coachBoard, thread, { ply, fen, onVariation: !!variation, reviewed: !!reviews })
+  const coachContext = () => (coachBoard.current ? boardContext(coachBoard.current) : '')
+  const where = variation ? 'in this side line' : ply === 0 ? 'at the start' : `after ${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'} ${parsed.moves[ply - 1].san}`
+
   // ---- Retry mistakes ----
   const myColor = game.userColor ? (game.userColor === 'white' ? 'w' : 'b') : null
   const retryQueue = useMemo(
@@ -310,7 +347,9 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'good' })
   }
   const arrowSource = live.lines.length ? live.lines : (storedEval?.lines ?? [])
-  if (settings.showBestArrow && !retry && arrowSource[0]?.pv?.[0]) {
+  // The coach's drawings replace the engine arrow while they are up.
+  if (coachShapes.length && !retry) shapes.push(...coachShapes)
+  else if (settings.showBestArrow && !retry && arrowSource[0]?.pv?.[0]) {
     const b = parseUci(arrowSource[0].pv[0])
     shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'best' })
   }
@@ -369,18 +408,23 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       {/* Side panel */}
       <div className="card flex max-h-[calc(100vh-110px)] min-h-[500px] flex-col overflow-hidden">
         <div className="flex border-b border-black/5 dark:border-white/5">
-          {(['review', 'moves'] as const).map((t) => (
+          {(['review', 'moves', 'coach'] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`flex-1 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-[#81b64c]' : 'text-stone-500'}`}
+              className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-[#81b64c]' : 'text-stone-500'}`}
             >
-              {t === 'review' ? 'Game Review' : 'Moves'}
+              {t === 'coach' && <GraduationCap size={15} aria-hidden />}
+              {t === 'review' ? 'Game Review' : t === 'moves' ? 'Moves' : 'Coach'}
             </button>
           ))}
           <ShareButton game={game} analysis={savedAnalysis} ply={variation ? variation.basePly : ply} orientation={orientation} />
         </div>
 
+        {tab === 'coach' ? (
+          <CoachPanel thread={thread} context={coachContext} where={where} />
+        ) : (
+        <>
         <div className="no-scrollbar flex-1 space-y-4 overflow-y-auto p-4">
           {reviewing && progress && (
             <div className="space-y-2">
@@ -428,7 +472,14 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             <>
               {review && <CoachCard review={review} />}
               {tab === 'review' && summary && ply === 0 && !variation && (
-                <Summary game={game} summary={summary} onKeyMoment={goto} onRetry={startRetry} retryCount={retryQueue.length} />
+                <ReviewSummary
+                  game={game}
+                  summary={summary}
+                  moves={savedAnalysis?.moves ?? []}
+                  onKeyMoment={goto}
+                  onRetry={startRetry}
+                  retryCount={retryQueue.length}
+                />
               )}
               {tab === 'review' && summary && (ply > 0 || variation) && (
                 <div className="flex gap-2">
@@ -529,6 +580,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             </div>
           )}
         </div>
+        </>
+        )}
       </div>
     </div>
   )
@@ -631,87 +684,6 @@ function ShareButton(props: { game: GameRecord; analysis: AnalysisRecord | null;
           </p>
         </div>
       )}
-    </div>
-  )
-}
-
-function Summary(props: {
-  game: GameRecord
-  summary: AnalysisRecord['summary']
-  onKeyMoment: (ply: number) => void
-  onRetry: () => void
-  retryCount: number
-}) {
-  const { summary, game } = props
-  const order: MoveClass[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder']
-  return (
-    <div className="space-y-4">
-      <div className="text-center text-xs text-stone-500">
-        {summary.opening ? `${summary.opening.eco} · ${summary.opening.name}` : 'Unknown opening'} · {formatDate(game.date)}
-      </div>
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-y-2 text-center">
-        <div className="truncate text-sm font-semibold">{game.white.name}</div>
-        <div />
-        <div className="truncate text-sm font-semibold">{game.black.name}</div>
-        <AccuracyBox value={summary.accuracy.white} light />
-        <div className="px-2 text-xs text-stone-500">Accuracy</div>
-        <AccuracyBox value={summary.accuracy.black} />
-        <div className="text-lg font-bold">{summary.estimatedRating.white ?? '–'}</div>
-        <div className="px-2 text-xs text-stone-500">Game rating*</div>
-        <div className="text-lg font-bold">{summary.estimatedRating.black ?? '–'}</div>
-      </div>
-      <div className="space-y-1">
-        {order.map((c) => (
-          <div key={c} className="grid grid-cols-[1fr_auto_1fr] items-center text-sm">
-            <span className="text-center font-semibold" style={{ color: CLASS_META[c].color }}>
-              {summary.counts.white[c] ?? 0}
-            </span>
-            <span className="flex w-32 items-center gap-2">
-              <ClassIcon cls={c} size={18} />
-              {CLASS_META[c].label}
-            </span>
-            <span className="text-center font-semibold" style={{ color: CLASS_META[c].color }}>
-              {summary.counts.black[c] ?? 0}
-            </span>
-          </div>
-        ))}
-      </div>
-      {summary.keyMoments.length > 0 && (
-        <div>
-          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Key moments</div>
-          <div className="flex flex-wrap gap-1.5">
-            {summary.keyMoments.map((p) => (
-              <button key={p} className="btn-ghost px-2 py-1 text-xs" onClick={() => props.onKeyMoment(p)}>
-                Move {Math.ceil(p / 2)}
-                {p % 2 === 1 ? '.' : '…'}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="flex gap-2">
-        <button className="btn-primary flex-1" onClick={() => props.onKeyMoment(1)}>
-          Start review
-        </button>
-        {props.retryCount > 0 && (
-          <button className="btn-ghost flex-1" onClick={props.onRetry}>
-            Retry mistakes ({props.retryCount})
-          </button>
-        )}
-      </div>
-      <p className="text-[11px] text-stone-500">*Game rating is a rough estimate from accuracy, not an official rating.</p>
-    </div>
-  )
-}
-
-function AccuracyBox({ value, light }: { value: number | null; light?: boolean }) {
-  return (
-    <div
-      className={`mx-auto rounded-md px-4 py-2 text-xl font-bold tabular-nums ${
-        light ? 'bg-white text-stone-900 ring-1 ring-black/10' : 'bg-[#403d39] text-white'
-      }`}
-    >
-      {pct(value)}
     </div>
   )
 }

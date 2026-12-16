@@ -73,3 +73,15 @@ export function legalDests(chess: Chess): Map<string, string[]> {
 }
 
 export const colorName = (c: 'w' | 'b') => (c === 'w' ? 'white' : 'black')
+
+export type Phase = 'opening' | 'middlegame' | 'endgame'
+export const PHASES: Phase[] = ['opening', 'middlegame', 'endgame']
+
+/** Knights, bishops, rooks and queens on the board (both sides). */
+export const officerCount = (fen: string) => fen.split(' ')[0].replace(/[^nbrqNBRQ]/g, '').length
+
+/** Game phase of the move played at `ply` (1-based) from `fen`. */
+export function phaseOf(ply: number, fen: string): Phase {
+  if (ply <= 24) return 'opening'
+  return officerCount(fen) <= 6 ? 'endgame' : 'middlegame'
+}

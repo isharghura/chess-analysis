@@ -1,3 +1,4 @@
+import { checkAchievementsSoon } from '../achievements/store'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -269,6 +270,7 @@ function Trainer({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     if (!puzzle) return
     setCount((c) => c + 1)
     await db.puzzleAttempts.add({ puzzleId: puzzle.id, at: Date.now(), success })
+    if (success) checkAchievementsSoon()
     if (puzzle.rating) updateRating(puzzle.rating, success)
     if (puzzle.source === 'mine') {
       await db.puzzles.update(puzzle.id, schedule(puzzle, success))

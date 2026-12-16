@@ -16,7 +16,7 @@ const chesscomProxy = {
     target: 'https://api.chess.com',
     changeOrigin: true,
     rewrite: (path: string) => path.replace(/^\/api\/chesscom/, '/pub'),
-    headers: { 'User-Agent': 'OpenReview chess analysis (open-source, self-hosted)' },
+    headers: { 'User-Agent': 'Check Yourself chess analysis (open-source, self-hosted)' },
   },
 }
 
@@ -25,5 +25,5 @@ export default defineConfig({
   server: { headers: isolationHeaders, proxy: chesscomProxy },
   preview: { headers: isolationHeaders, proxy: chesscomProxy },
   build: { chunkSizeWarningLimit: 1000 },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'coach/**/*.test.ts'] },
 })
