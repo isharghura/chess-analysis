@@ -30,6 +30,10 @@ Stockfish runs in your browser via WebAssembly. Your data stays in your browser 
   - **Live coaching**: step through your game and the coach comments on each important move as you land on it.
   - "What's my playstyle?" reads your stats and gives you a (fun) profile.
   - It runs on **your own Claude plan through Claude Code** on your computer, so there's no API key. See [The coach](#the-coach).
+- **Play a human-like bot**:
+  - Pick a rating (600–2600) and the bot plays the moves real players at that rating tend to play, mistakes included. It samples from Maia-3's predictions.
+  - Optional clock (1 min to 15|10), take-backs in untimed games, rematch.
+  - Finished games are saved with clock data, one click from a full review. They don't count toward your stats.
 - **Import**:
   - chess.com and lichess by username, with incremental sync.
   - Or paste a PGN.
@@ -73,6 +77,7 @@ npm run build
 | `src/maia/` | Maia-3 input/output encoding, onnxruntime-web worker, model download and cache |
 | `src/import/` | chess.com and lichess importers, PGN helpers |
 | `src/stats/` | Pure stats functions |
+| `src/play/` | The Maia bot: move sampling, think time, results and saved games |
 | `src/puzzles/` | Puzzle generation from your games, lichess opening puzzles |
 | `src/db/` | Dexie (IndexedDB) schema, export and import |
 | `src/coach/`, `coach/` | Coach client and board tools in the app; the local bridge and MCP server that run Claude Code |

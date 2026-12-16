@@ -1,4 +1,4 @@
-import { ChartColumn, House, ListChecks, Puzzle, Settings as SettingsIcon, Users } from 'lucide-react'
+import { Bot, ChartColumn, House, ListChecks, Puzzle, Settings as SettingsIcon, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { useBatch } from './analysis/batch'
@@ -13,12 +13,14 @@ const Games = lazy(() => import('./pages/Games'))
 const Stats = lazy(() => import('./pages/Stats'))
 const Puzzles = lazy(() => import('./pages/Puzzles'))
 const Settings = lazy(() => import('./pages/Settings'))
+const Play = lazy(() => import('./pages/Play'))
 const Shared = lazy(() => import('./pages/Shared'))
 const Compare = lazy(() => import('./pages/Compare'))
 
 const NAV = [
   { to: '/', label: 'Home', icon: House },
   { to: '/games', label: 'Games', icon: ListChecks },
+  { to: '/play', label: 'Play', icon: Bot },
   { to: '/stats', label: 'Stats', icon: ChartColumn },
   { to: '/puzzles', label: 'Puzzles', icon: Puzzle },
   { to: '/compare', label: 'Compare', icon: Users },
@@ -95,6 +97,7 @@ export default function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/s" element={<Shared />} />
           <Route path="/compare" element={<Compare />} />
+          <Route path="/play" element={<Play />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

@@ -1,0 +1,454 @@
+import { Chess } from 'chess.js'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Bot, Flag, Loader2, Play as PlayIcon, Repeat, RotateCcw, Search, Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Board, type Promotion } from '../components/board/Board'
+import { db } from '../db/db'
+import { isFriendGame } from '../import/owner'
+import { legalDests } from '../lib/chess'
+import { loadMaia, predictMaia, useMaiaStatus } from '../maia/client'
+import { botGameRecord, clockOf, outcomeOf, pickMove, thinkTime, TIME_CONTROLS, type Outcome } from '../play/bot'
+import { accountKey, useSettings } from '../settings'
+import { playSound, soundForSan } from '../theme/sound'
+
+interface Setup {
+  botRating: number
+  color: 'white' | 'black' | 'random'
+  tc: string
+}
+
+interface Game {
+  userColor: 'white' | 'black'
+  botRating: number
+  tc: string
+  sans: string[]
+  fens: string[]
+  lastMove?: [string, string]
+  clocks: number[]
+  /** Time left for each side at `turnStart` (ms). */
+  time: { w: number; b: number }
+  turnStart: number
+  outcome: Outcome | null
+  savedId?: string
+}
+
+const START = new Chess().fen()
+const SETUP_KEY = 'play-setup'
+
+export default function PlayPage() {
+  const settings = useSettings()
+  const navigate = useNavigate()
+  const myRating = useMyRating() ?? settings.maiaRating
+  const [setup, setSetup] = useState<Setup>(() => {
+    try {
+      return { botRating: 1500, color: 'random', tc: '-', ...JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}') }
+    } catch {
+      return { botRating: 1500, color: 'random', tc: '-' }
+    }
+  })
+  const [game, setGame] = useState<Game | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [thinking, setThinking] = useState(false)
+  const maia = useMaiaStatus()
+
+  // ---- Clocks ----
+  const clock = game ? clockOf(game.tc) : null
+  const [now, setNow] = useState(0)
+  const gameRef = useRef(game)
+  useEffect(() => {
+    gameRef.current = game
+  })
+  const fen = game ? game.fens[game.fens.length - 1] : START
+  const turn = fen.split(' ')[1] as 'w' | 'b'
+  const running = !!game && !game.outcome && !!clock && game.sans.length >= 2
+
+  const left = (side: 'w' | 'b') => {
+    if (!clock || !game) return null
+    const t = game.time[side]
+    return running && turn === side ? Math.max(0, t - Math.max(0, now - game.turnStart)) : t
+  }
+
+  // ---- Game flow ----
+  const finish = useCallback(
+    async (g: Game, outcome: Outcome) => {
+      const userWon = outcome.result !== '1/2-1/2' && (outcome.result === '1-0') === (g.userColor === 'white')
+      playSound(outcome.result === '1/2-1/2' ? 'gameEnd' : userWon ? 'victory' : 'defeat')
+      const s = useSettings.getState()
+      const rec = botGameRecord({
+        sans: g.sans,
+        clocks: clockOf(g.tc) ? g.clocks : null,
+        userColor: g.userColor,
+        userName: s.accounts[0]?.username ?? 'You',
+        userRating: myRating,
+        botRating: g.botRating,
+        timeControl: g.tc,
+        outcome,
+        date: Date.now(),
+      })
+      setGame({ ...g, outcome, savedId: g.sans.length >= 2 ? rec.id : undefined })
+      if (g.sans.length >= 2) await db.games.put(rec)
+    },
+    [myRating],
+  )
+
+  useEffect(() => {
+    if (!running) return
+    const id = setInterval(() => {
+      const t = Date.now()
+      setNow(t)
+      // Flag fall.
+      const g = gameRef.current
+      if (!g || g.outcome) return
+      const side = g.fens[g.fens.length - 1].split(' ')[1] as 'w' | 'b'
+      if (g.time[side] - (t - g.turnStart) <= 0) finish(g, { result: side === 'w' ? '0-1' : '1-0', termination: 'time' })
+    }, 100)
+    return () => clearInterval(id)
+  }, [running, finish])
+
+  /** Play `san` for whoever is to move. Returns the new game state. */
+  const apply = useCallback(
+    (g: Game, move: string | { from: string; to: string; promotion?: Promotion }): Game | null => {
+      const c = new Chess(g.fens[g.fens.length - 1])
+      let mv
+      try {
+        mv = c.move(move)
+      } catch {
+        return null
+      }
+      const side = mv.color
+      const cl = clockOf(g.tc)
+      const at = Date.now()
+      let clocks = g.clocks
+      const time = { ...g.time }
+      if (cl) {
+        // The clock starts after each side's first move, as on chess.com.
+        if (g.sans.length >= 2) time[side] -= at - g.turnStart
+        time[side] += cl.inc
+        clocks = [...g.clocks, time[side]]
+      }
+      playSound(soundForSan(mv.san))
+      const next: Game = { ...g, sans: [...g.sans, mv.san], fens: [...g.fens, c.fen()], lastMove: [mv.from, mv.to], clocks, time, turnStart: at }
+      const outcome = outcomeOf(c)
+      if (outcome) {
+        finish(next, outcome)
+        return { ...next, outcome }
+      }
+      setGame(next)
+      return next
+    },
+    [finish],
+  )
+
+  // The bot's move.
+  const botTurn = !!game && !game.outcome && (turn === 'w') !== (game.userColor === 'white')
+  useEffect(() => {
+    if (!botTurn || !game) return
+    let cancelled = false
+    const plies = game.sans.length
+    ;(async () => {
+      setThinking(true)
+      try {
+        const [pred] = await predictMaia(settings.maiaModel, [{ fen, eloSelf: game.botRating, eloOppo: myRating }])
+        const choice = pickMove(pred.moves)
+        if (!choice || cancelled) return
+        const g0 = gameRef.current
+        const clockMs = g0 && clockOf(g0.tc) ? g0.time[turn] - (Date.now() - g0.turnStart) : null
+        const wait = thinkTime({ topP: pred.moves[0]?.p ?? 0, clockMs })
+        await new Promise((r) => setTimeout(r, plies < 2 ? 400 : wait))
+        const cur = gameRef.current
+        if (cancelled || !cur || cur.outcome || cur.sans.length !== plies) return
+        apply(cur, { from: choice.uci.slice(0, 2), to: choice.uci.slice(2, 4), promotion: (choice.uci[4] as Promotion) || undefined })
+      } catch (e) {
+        setLoadError((e as Error).message)
+      } finally {
+        if (!cancelled) setThinking(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // The move only depends on the position.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botTurn, fen])
+
+  const start = async (s: Setup) => {
+    localStorage.setItem(SETUP_KEY, JSON.stringify(s))
+    setLoadError(null)
+    setLoading(true)
+    try {
+      await loadMaia(settings.maiaModel)
+    } catch (e) {
+      setLoadError((e as Error).message)
+      setLoading(false)
+      return
+    }
+    setLoading(false)
+    const userColor = s.color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : s.color
+    const cl = clockOf(s.tc)
+    playSound('notify')
+    setGame({
+      userColor,
+      botRating: s.botRating,
+      tc: s.tc,
+      sans: [],
+      fens: [START],
+      clocks: [],
+      time: { w: cl?.base ?? 0, b: cl?.base ?? 0 },
+      turnStart: Date.now(),
+      outcome: null,
+    })
+  }
+
+  const onMove = (from: string, to: string, promotion?: Promotion) => {
+    if (!game || game.outcome || botTurn) return
+    if (!apply(game, { from, to, promotion: promotion ?? 'q' })) playSound('error')
+  }
+
+  const takeBack = () => {
+    if (!game || game.outcome || clock) return
+    // Undo the bot's reply too, so it is your move again.
+    const n = botTurn ? 1 : 2
+    if (game.sans.length < n) return
+    setGame({ ...game, sans: game.sans.slice(0, -n), fens: game.fens.slice(0, -n), clocks: game.clocks.slice(0, -n), lastMove: undefined })
+  }
+
+  const chess = useMemo(() => new Chess(fen), [fen])
+  const dests = game && !game.outcome && !botTurn ? legalDests(chess) : undefined
+  const orientation = game?.userColor ?? (setup.color === 'black' ? 'black' : 'white')
+  const botSide = orientation === 'white' ? 'b' : 'w'
+  const userSide = orientation === 'white' ? 'w' : 'b'
+
+  return (
+    <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_380px] lg:p-5">
+      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100vh - 150px))' }}>
+        <Bar
+          icon={<Bot size={16} />}
+          name={`Maia bot`}
+          rating={game?.botRating ?? setup.botRating}
+          clock={left(botSide)}
+          active={!!game && !game.outcome && turn === botSide}
+          note={thinking ? 'thinking…' : undefined}
+        />
+        <div className="my-1.5">
+          <Board fen={fen} orientation={orientation} lastMove={game?.lastMove} check={chess.inCheck()} turnColor={turn === 'w' ? 'white' : 'black'} dests={dests} onMove={onMove} />
+        </div>
+        <Bar name={settings.accounts[0]?.username ?? 'You'} rating={myRating} clock={left(userSide)} active={!!game && !game.outcome && turn === userSide} />
+      </div>
+
+      <div className="card flex flex-col gap-4 self-start p-4">
+        {!game ? (
+          <SetupPanel setup={setup} onChange={setSetup} onStart={() => start(setup)} loading={loading} myRating={myRating} />
+        ) : (
+          <>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#9b6fd6]/15 text-[#9b6fd6]">
+                <Bot size={22} />
+              </div>
+              <div>
+                <div className="font-semibold">Maia bot · {game.botRating}</div>
+                <div className="text-xs text-stone-500">
+                  {TIME_CONTROLS.find((t) => t.id === game.tc)?.label} · you play {game.userColor}
+                </div>
+              </div>
+            </div>
+            {game.outcome && <ResultCard game={game} onReview={() => game.savedId && navigate(`/review/${encodeURIComponent(game.savedId)}`)} />}
+            <MoveTable sans={game.sans} />
+            <div className="flex flex-wrap gap-2">
+              {game.outcome ? (
+                <>
+                  <button className="btn-ghost flex flex-1 items-center justify-center gap-1.5" onClick={() => start({ ...setup, color: game.userColor === 'white' ? 'black' : 'white' })}>
+                    <Repeat size={15} /> Rematch
+                  </button>
+                  <button className="btn-ghost flex flex-1 items-center justify-center gap-1.5" onClick={() => setGame(null)}>
+                    <RotateCcw size={15} /> New game
+                  </button>
+                </>
+              ) : (
+                <>
+                  {!clock && (
+                    <button className="btn-ghost flex flex-1 items-center justify-center gap-1.5" onClick={takeBack} disabled={game.sans.length < 2 || thinking}>
+                      <Undo2 size={15} /> Take back
+                    </button>
+                  )}
+                  <button
+                    className="btn-ghost flex flex-1 items-center justify-center gap-1.5"
+                    onClick={() => finish(game, { result: game.userColor === 'white' ? '0-1' : '1-0', termination: 'resignation' })}
+                  >
+                    <Flag size={15} /> Resign
+                  </button>
+                </>
+              )}
+            </div>
+          </>
+        )}
+        {(loading || maia.status === 'downloading') && maia.progress && (
+          <div className="text-xs text-stone-500">
+            Downloading the Maia model… {Math.round((maia.progress.loaded / Math.max(1, maia.progress.total)) * 100)}%
+          </div>
+        )}
+        {loadError && <div className="rounded-md bg-[var(--loss)]/10 p-2 text-xs text-[var(--loss)]">{loadError}</div>}
+      </div>
+    </div>
+  )
+}
+
+/** Your latest rating across your own games, to pitch the bot and its opponent model. */
+function useMyRating(): number | undefined {
+  const accounts = useSettings((s) => s.accounts)
+  return useLiveQuery(async () => {
+    const owners = new Set(accounts.map(accountKey))
+    const recent = await db.games.orderBy('date').reverse().limit(200).toArray()
+    const g = recent.find((x) => x.userColor && x.rated !== false && !isFriendGame(x) && owners.has(x.owner) && x[x.userColor].rating)
+    return g ? g[g.userColor!].rating : undefined
+  }, [accounts])
+}
+
+function SetupPanel(props: { setup: Setup; onChange: (s: Setup) => void; onStart: () => void; loading: boolean; myRating: number }) {
+  const { setup } = props
+  const set = (p: Partial<Setup>) => props.onChange({ ...setup, ...p })
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#9b6fd6]/15 text-[#9b6fd6]">
+          <Bot size={24} />
+        </div>
+        <div>
+          <div className="text-lg font-bold">Play a human-like bot</div>
+          <div className="text-xs text-stone-500">Maia plays the moves real players at a rating tend to play, mistakes included.</div>
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 flex justify-between text-sm font-medium">
+          <span>Bot rating</span>
+          <span className="tabular-nums">{setup.botRating}</span>
+        </div>
+        <input
+          type="range"
+          min={600}
+          max={2600}
+          step={50}
+          value={setup.botRating}
+          onChange={(e) => set({ botRating: Number(e.target.value) })}
+          className="w-full accent-[#9b6fd6]"
+        />
+        <div className="mt-1 flex flex-wrap gap-1">
+          {[-200, 0, 200].map((d, i) => {
+            // Maia knows 600–2600; keep all three choices inside that range.
+            const mid = Math.max(800, Math.min(2400, Math.round(props.myRating / 50) * 50))
+            const v = mid + d
+            return (
+              <button key={i} className={`chip ${setup.botRating === v ? 'bg-[#9b6fd6] text-white' : 'bg-black/5 dark:bg-white/5'}`} onClick={() => set({ botRating: v })}>
+                {['Easier', 'Your level', 'Harder'][i]} · {v}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 text-sm font-medium">You play</div>
+        <div className="grid grid-cols-3 gap-1">
+          {(['white', 'random', 'black'] as const).map((c) => (
+            <button
+              key={c}
+              onClick={() => set({ color: c })}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm capitalize ${setup.color === c ? 'border-[#81b64c] bg-[#81b64c]/10' : 'border-black/10 dark:border-white/10'}`}
+            >
+              <span
+                className={`h-3.5 w-3.5 rounded-sm ring-1 ring-black/30 ${c === 'white' ? 'bg-white' : c === 'black' ? 'bg-stone-800' : 'bg-gradient-to-r from-white from-50% to-stone-800 to-50%'}`}
+              />
+              {c}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 text-sm font-medium">Time</div>
+        <div className="grid grid-cols-3 gap-1">
+          {TIME_CONTROLS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => set({ tc: t.id })}
+              className={`rounded-lg border py-1.5 text-sm ${setup.tc === t.id ? 'border-[#81b64c] bg-[#81b64c]/10' : 'border-black/10 dark:border-white/10'}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <button className="btn-primary flex items-center justify-center gap-2 py-3 text-base shadow-[0_4px_0_#5d8a34]" onClick={props.onStart} disabled={props.loading}>
+        {props.loading ? <Loader2 size={18} className="animate-spin" /> : <PlayIcon size={18} />}
+        {props.loading ? 'Loading the bot…' : 'Play'}
+      </button>
+      <p className="text-xs text-stone-500">Games are saved to your game list, so you can review them. They don’t count toward your stats.</p>
+    </>
+  )
+}
+
+function ResultCard({ game, onReview }: { game: Game; onReview: () => void }) {
+  const o = game.outcome!
+  const won = o.result !== '1/2-1/2' && (o.result === '1-0') === (game.userColor === 'white')
+  const title = o.result === '1/2-1/2' ? 'Draw' : won ? 'You won!' : 'You lost'
+  return (
+    <div className={`rounded-xl p-4 text-center ${o.result === '1/2-1/2' ? 'bg-black/5 dark:bg-white/5' : won ? 'bg-[var(--win)]/15' : 'bg-[var(--loss)]/15'}`}>
+      <div className="text-2xl font-bold">{title}</div>
+      <div className="mb-3 text-sm capitalize text-stone-500">
+        {o.result} · by {o.termination}
+      </div>
+      {game.savedId && (
+        <button className="btn-primary flex w-full items-center justify-center gap-2 shadow-[0_4px_0_#5d8a34]" onClick={onReview}>
+          <Search size={16} /> Review this game
+        </button>
+      )}
+    </div>
+  )
+}
+
+function MoveTable({ sans }: { sans: string[] }) {
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' })
+  }, [sans.length])
+  const rows: [string, string?][] = []
+  for (let i = 0; i < sans.length; i += 2) rows.push([sans[i], sans[i + 1]])
+  return (
+    <div className="max-h-64 min-h-24 overflow-y-auto rounded-lg bg-black/[0.03] p-2 font-mono text-[13px] dark:bg-white/[0.04]">
+      {rows.length === 0 && <div className="p-2 text-center font-sans text-sm text-stone-500">Make your move</div>}
+      {rows.map(([w, b], i) => (
+        <div key={i} className="grid grid-cols-[2.5rem_1fr_1fr]">
+          <span className="text-stone-500">{i + 1}.</span>
+          <span>{w}</span>
+          <span>{b}</span>
+        </div>
+      ))}
+      <div ref={end} />
+    </div>
+  )
+}
+
+function Bar(props: { name: string; rating?: number; clock: number | null; active: boolean; icon?: React.ReactNode; note?: string }) {
+  const c = props.clock
+  const fmt = (ms: number) => {
+    const s = ms / 1000
+    const m = Math.floor(s / 60)
+    return s < 20 ? `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s * 10) % 10)}` : `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+  }
+  return (
+    <div className="flex items-center justify-between gap-2 py-1">
+      <div className="flex min-w-0 items-center gap-2 text-sm">
+        {props.icon && <span className="text-[#9b6fd6]">{props.icon}</span>}
+        <span className="truncate font-semibold">{props.name}</span>
+        {props.rating && <span className="text-stone-500">({props.rating})</span>}
+        {props.note && <span className="animate-pulse text-xs text-stone-500">{props.note}</span>}
+      </div>
+      {c !== null && (
+        <span
+          className={`rounded-md px-2.5 py-1 font-mono text-lg font-semibold tabular-nums ${props.active ? (c < 20000 ? 'bg-[var(--loss)] text-white' : 'bg-white text-stone-900 dark:bg-stone-100') : 'bg-black/10 text-stone-500 dark:bg-white/10'}`}
+        >
+          {fmt(c)}
+        </span>
+      )}
+    </div>
+  )
+}
