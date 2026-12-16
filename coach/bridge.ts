@@ -1,4 +1,4 @@
-// The coach bridge: connects the Blunderful app in your browser to Claude
+// The coach bridge: connects the Eloholic app in your browser to Claude
 // Code on this machine, so the coach runs on your own Claude subscription.
 //
 //   npm run coach
@@ -204,7 +204,7 @@ function callApp(clientId: string | undefined, name: string, args: Record<string
   // The app that started this turn, else (terminal mode) the one used last.
   let c = clientId ? conns.get(clientId) : undefined
   if (!c || !c.authed) c = [...conns.values()].filter((x) => x.authed).sort((a, b) => b.lastActive - a.lastActive)[0]
-  if (!c) return Promise.reject(new Error('The Blunderful app is not connected. Open a game in the app and pair the coach.'))
+  if (!c) return Promise.reject(new Error('The Eloholic app is not connected. Open a game in the app and pair the coach.'))
   const conn = c
   const tool = boardToolOf(name)
   if (!tool) return Promise.reject(new Error(`Unknown board tool: ${name}`))
@@ -290,7 +290,7 @@ server.on('error', (e: NodeJS.ErrnoException) => {
 server.listen(port, '127.0.0.1', () => {
   const bold = (s: string) => `\x1b[1m${s}\x1b[0m`
   console.log('')
-  console.log(bold('  Blunderful coach is running'))
+  console.log(bold('  Eloholic coach is running'))
   console.log(`  Claude Code: ${claude ?? 'NOT FOUND. Install it and log in, then restart this.'}`)
   console.log(`  Pairing code: ${bold(cfg.token)}`)
   console.log('  Paste it into the Coach tab of a game review. You only need to do this once.')

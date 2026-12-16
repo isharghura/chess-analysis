@@ -1,10 +1,10 @@
 // MCP server with the board tools the coach uses. Each call is passed to the
-// coach bridge, which runs it in the Blunderful app open in your browser.
+// coach bridge, which runs it in the Eloholic app open in your browser.
 //
 // The bridge starts this for its own turns. To coach from an ordinary Claude
 // Code session in a terminal instead (with `npm run coach` still running):
 //
-//   claude mcp add chess-board -- node /path/to/blunderful/coach/board-mcp.ts
+//   claude mcp add chess-board -- node /path/to/eloholic/coach/board-mcp.ts
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'

@@ -1,6 +1,6 @@
 # Credits
 
-Blunderful is licensed under the GNU AGPL v3 or later (see `LICENSE`). It builds on these projects and assets:
+Eloholic is licensed under the GNU AGPL v3 or later (see `LICENSE`). It builds on these projects and assets:
 
 ## Code
 

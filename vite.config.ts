@@ -16,7 +16,7 @@ const chesscomProxy = {
     target: 'https://api.chess.com',
     changeOrigin: true,
     rewrite: (path: string) => path.replace(/^\/api\/chesscom/, '/pub'),
-    headers: { 'User-Agent': 'Blunderful chess analysis (open-source, self-hosted)' },
+    headers: { 'User-Agent': 'Eloholic chess analysis (open-source, self-hosted)' },
   },
 }
 

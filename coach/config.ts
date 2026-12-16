@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 /** The app used to be called Check Yourself: keep using that folder if it's there, so pairing survives. */
 const LEGACY_DIR = join(homedir(), '.config', 'check-yourself')
-export const CONFIG_DIR = process.env.COACH_HOME ?? (existsSync(LEGACY_DIR) ? LEGACY_DIR : join(homedir(), '.config', 'blunderful'))
+export const CONFIG_DIR = process.env.COACH_HOME ?? (existsSync(LEGACY_DIR) ? LEGACY_DIR : join(homedir(), '.config', 'eloholic'))
 export const CONFIG_FILE = join(CONFIG_DIR, 'coach.json')
 /** Claude Code runs here, an empty folder, so no project's CLAUDE.md or settings leak in. */
 export const SESSIONS_DIR = join(CONFIG_DIR, 'sessions')

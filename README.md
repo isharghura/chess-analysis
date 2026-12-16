@@ -1,8 +1,8 @@
-# Blunderful
+# Eloholic
 
-**Live:** https://blunderfulchess.pages.dev
+**Live:** https://eloholic.pages.dev
 
-*Your blunders, beautifully reviewed.*
+*One more game. Then review it.*
 
 Free, open-source chess game review. Import your games from **chess.com** or **lichess** with just a username, see every move classified (Brilliant → Blunder) with accuracy and key moments, explore your stats and openings, and train on puzzles built from your own mistakes.
 
@@ -147,7 +147,7 @@ How the pieces fit:
 - Unknown paths fall back to `index.html` (SPA routing).
 - Every file is under the 25 MiB per-file limit. The largest is the 14 MB ONNX runtime for Maia.
 
-The live site (https://blunderfulchess.pages.dev) is deployed this way: the headers are served, `crossOriginIsolated` is true, and the proxy returns archives.
+The live site (https://eloholic.pages.dev) is deployed this way: the headers are served, `crossOriginIsolated` is true, and the proxy returns archives.
 
 ### Vercel
 

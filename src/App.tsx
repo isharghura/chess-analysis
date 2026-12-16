@@ -39,8 +39,8 @@ function Header() {
         <NavLink to="/" className="mr-3 flex items-center gap-2 font-bold">
           <img src="/favicon.svg" alt="" className="h-7 w-7" />
           <span className="hidden leading-tight sm:block">
-            Blunderful
-            <span className="block text-[10px] font-medium text-stone-500">your blunders, beautifully reviewed</span>
+            Eloholic
+            <span className="block text-[10px] font-medium text-stone-500">one more game, then review it</span>
           </span>
         </NavLink>
         <nav className="flex gap-0.5 overflow-x-auto">

@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/
 /** The official deployment (and its old address). They still need your pairing code. */
-export const OFFICIAL_ORIGINS = ['https://blunderfulchess.pages.dev', 'https://check-yourself-5ig.pages.dev']
+export const OFFICIAL_ORIGINS = ['https://eloholic.pages.dev', 'https://check-yourself-5ig.pages.dev']
 
 /**
  * Pages allowed to talk to the bridge: the app on this machine (any port),
