@@ -1,7 +1,8 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import { OPERA } from './fixtures'
-import { gameAccuracy, moveAccuracy } from './accuracy'
+import { gameAccuracy, moveAccuracy, phaseAccuracy, phaseGrade } from './accuracy'
+import { phaseOf, START_FEN } from '../lib/chess'
 import { classifyMove, lossBand } from './classify'
 import { sacrificeValue } from './sacrifice'
 import { winPercent } from './winChance'
@@ -98,3 +99,27 @@ describe('sacrifice detection', () => {
   })
 })
 
+
+describe('phases', () => {
+  const endgameFen = '8/5k2/8/3R4/8/2B5/5K2/8 w - - 0 50'
+  it('splits a game into opening, middlegame and endgame', () => {
+    expect(phaseOf(10, START_FEN)).toBe('opening')
+    expect(phaseOf(40, START_FEN)).toBe('middlegame')
+    expect(phaseOf(80, endgameFen)).toBe('endgame')
+  })
+  it('averages move accuracy per phase for one side', () => {
+    const moves = [
+      { ply: 1, color: 'w' as const, fenBefore: START_FEN, accuracy: 100 },
+      { ply: 2, color: 'b' as const, fenBefore: START_FEN, accuracy: 10 },
+      { ply: 3, color: 'w' as const, fenBefore: START_FEN, accuracy: 80 },
+      { ply: 81, color: 'w' as const, fenBefore: endgameFen, accuracy: 50 },
+    ]
+    expect(phaseAccuracy(moves, 'w')).toEqual({ opening: 90, middlegame: null, endgame: 50 })
+    expect(phaseAccuracy(moves, 'b')).toEqual({ opening: 10, middlegame: null, endgame: null })
+  })
+  it('grades phases with move classes', () => {
+    expect(phaseGrade(95)).toBe('best')
+    expect(phaseGrade(72)).toBe('good')
+    expect(phaseGrade(30)).toBe('mistake')
+  })
+})

@@ -5,7 +5,7 @@ export const onRequestGet = async ({ params }: { params: { path?: string[] } }) 
   const path = (params.path ?? []).join('/')
   if (!ALLOWED.test(path)) return new Response('Not allowed', { status: 400 })
   const upstream = await fetch(`https://api.chess.com/pub/${path}`, {
-    headers: { 'User-Agent': 'OpenReview chess analysis (open-source, self-hosted)' },
+    headers: { 'User-Agent': 'Check Yourself chess analysis (open-source, self-hosted)' },
   })
   return new Response(upstream.body, {
     status: upstream.status,

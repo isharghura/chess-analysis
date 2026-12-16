@@ -1,13 +1,24 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { BookOpen, CalendarDays, Clock, Target, Flag, Flame, Gamepad2, Ruler, Swords, Timer, TrendingDown, TrendingUp, Trophy, Zap } from 'lucide-react'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useBatch } from '../analysis/batch'
 import { RANGES, TIME_CLASSES } from '../stats/filters'
-import { Card, Tile, Empty, ChartTip, WdlText, WdlBar, WdlRow, TermList, ScoreBars } from '../components/statsUi'
+import { Card, Tile, Empty, ChartTip, WdlText, WdlBar, WdlRow, TermList } from '../components/statsUi'
+import { MiniBoard, ResultStrip, ScoreHeatmap, Sparkline, WdlDonut, WdlLegend } from '../components/statsVisuals'
+import { TIME_CLASS_ICON } from '../components/icons'
+import { InsightCards, PlaystyleCard } from '../components/PlaystyleCard'
+import { AchievementsCard } from '../components/Achievements'
+import { useAchievements } from '../achievements/useAchievements'
+import { insights } from '../stats/insights'
+import { playstyle } from '../stats/playstyle'
 import { ClassIcon } from '../components/ClassIcon'
 import { db, type AnalysisRecord, type GameRecord, type TimeClass } from '../db/db'
 import { dateTick, formatDate } from '../lib/format'
+import { PHASES } from '../lib/chess'
+import { phaseGrade } from '../analysis/accuracy'
+import { familyFen, loadBook } from '../openings/book'
 import { accountKey, useSettings } from '../settings'
 import { isFriendGame } from '../import/owner'
 import {
@@ -23,8 +34,6 @@ import {
   type TreeNode,
   type Wdl,
 } from '../stats/compute'
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export default function Stats() {
   const accounts = useSettings((s) => s.accounts)
@@ -104,54 +113,91 @@ export default function Stats() {
       ) : (
         <StatsBody games={games} analyses={analyses} timeClass={timeClass} />
       )}
+      <StatsAchievements />
     </div>
   )
 }
 
+function StatsAchievements() {
+  const a = useAchievements()
+  return a ? <AchievementsCard list={a.list} /> : null
+}
+
 function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analyses: Map<string, AnalysisRecord>; timeClass: TimeClass | 'all' }) {
+  const dark = useSettings((s) => s.uiTheme === 'dark')
   const o = useMemo(() => overview(games), [games])
   const openings = useMemo(() => openingStats(games, analyses), [games, analyses])
   const mistakes = useMemo(() => mistakeProfile(games, analyses), [games, analyses])
   const time = useMemo(() => timeUsage(games), [games])
+  const found = useMemo(() => insights(o, mistakes, games), [o, mistakes, games])
+  const style = useMemo(() => playstyle(games, analyses), [games, analyses])
   const mostPlayedTc = (Object.entries(o.byTimeClass) as [TimeClass, Wdl][]).sort((a, b) => total(b[1]) - total(a[1]))[0]?.[0] ?? 'blitz'
   const [ratingTc, setRatingTc] = useState<TimeClass | null>(null)
   const tc = timeClass !== 'all' ? timeClass : (ratingTc ?? mostPlayedTc)
   const ratings = useMemo(() => ratingHistory(games, tc), [games, tc])
+  const reviewedCount = games.filter((g) => analyses.has(g.id)).length
+  const ratingDelta = ratings.length > 1 ? ratings[ratings.length - 1].rating - ratings[Math.max(0, ratings.length - 31)].rating : 0
 
   return (
     <div className="space-y-5">
+      <InsightCards items={found} />
+
       {/* Headline tiles */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Games" value={total(o.all).toLocaleString()} />
-        <Tile label="Score" value={`${score(o.all).toFixed(1)}%`} sub={<WdlText w={o.all} />} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile icon={Gamepad2} label="Games" value={total(o.all).toLocaleString()} sub={`${reviewedCount} reviewed`} />
         <Tile
-          label={`Current ${tc} rating`}
-          value={ratings.at(-1)?.rating ?? '–'}
-          sub={ratings.length ? `peak ${Math.max(...ratings.map((r) => r.rating))}` : undefined}
+          icon={Trophy}
+          accent="var(--win)"
+          label="Score"
+          value={`${score(o.all).toFixed(1)}%`}
+          sub={<WdlText w={o.all} />}
+          visual={<WdlDonut w={o.all} size={56} />}
         />
-        <Tile label="Win streak" value={o.streak.current} sub={`best ${o.streak.best}`} />
+        <Tile
+          icon={ratingDelta < 0 ? TrendingDown : TrendingUp}
+          label={`${tc} rating`}
+          value={ratings.at(-1)?.rating ?? '–'}
+          sub={ratings.length ? `${ratingDelta >= 0 ? '+' : ''}${ratingDelta} recently · peak ${Math.max(...ratings.map((r) => r.rating))}` : undefined}
+          visual={<Sparkline values={ratings.slice(-30).map((r) => r.rating)} width={96} />}
+        />
+        <Tile
+          icon={Flame}
+          accent="#e6912c"
+          label="Win streak"
+          value={o.streak.current}
+          sub={
+            <span className="flex flex-col gap-1">
+              best {o.streak.best}
+              <ResultStrip results={o.recent} />
+            </span>
+          }
+        />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
-        <Card title="Rating">
+        <Card title="Rating" icon={TrendingUp}>
           {timeClass === 'all' && (
             <div className="mb-2 flex flex-wrap gap-1">
-              {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setRatingTc(t)}
-                  className={`chip capitalize ${tc === t ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
-                >
-                  {t}
-                </button>
-              ))}
+              {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => {
+                const Icon = TIME_CLASS_ICON[t]
+                return (
+                  <button
+                    key={t}
+                    onClick={() => setRatingTc(t)}
+                    className={`chip flex items-center gap-1 capitalize ${tc === t ? 'bg-[#81b64c] text-white' : 'bg-black/5 dark:bg-white/5'}`}
+                  >
+                    <Icon size={12} aria-hidden />
+                    {t}
+                  </button>
+                )
+              })}
             </div>
           )}
           {ratings.length < 2 ? (
             <Empty>Not enough rated {tc} games.</Empty>
           ) : (
             <ResponsiveContainer width="100%" height={240}>
-              <LineChart data={ratings} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
+              <AreaChart data={ratings} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
                 <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                 <XAxis
                   dataKey="date"
@@ -173,49 +219,77 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
                     ) : null
                   }
                 />
-                <Line type="monotone" dataKey="rating" stroke="var(--series-1)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-              </LineChart>
+                <Area type="monotone" dataKey="rating" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1)" fillOpacity={0.1} dot={false} activeDot={{ r: 4 }} />
+              </AreaChart>
             </ResponsiveContainer>
           )}
         </Card>
-        <Card title="Results">
-          <div className="space-y-3">
-            <WdlRow label="As White" w={o.byColor.white} />
-            <WdlRow label="As Black" w={o.byColor.black} />
-            <hr className="border-black/5 dark:border-white/5" />
-            {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => (
-              <WdlRow key={t} label={t} w={o.byTimeClass[t]!} />
+        <Card title="Results" icon={Trophy}>
+          <div className="mb-4 flex items-center justify-around gap-2">
+            {(['white', 'black'] as const).map((c) => (
+              <div key={c} className="flex flex-col items-center gap-1.5">
+                <WdlDonut w={o.byColor[c]} size={96} label={`${total(o.byColor[c])} games`} />
+                <span className="flex items-center gap-1.5 text-xs font-medium">
+                  <span className={`h-3 w-3 rounded-sm ring-1 ring-black/30 ${c === 'white' ? 'bg-white' : 'bg-stone-800'}`} />
+                  As {c === 'white' ? 'White' : 'Black'}
+                </span>
+              </div>
             ))}
+            <WdlLegend w={o.all} />
+          </div>
+          <div className="space-y-3 border-t border-black/5 pt-3 dark:border-white/5">
+            {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => {
+              const Icon = TIME_CLASS_ICON[t]
+              return (
+                <WdlRow
+                  key={t}
+                  label={
+                    <span className="flex items-center gap-1.5 capitalize">
+                      <Icon size={14} className="text-stone-500" aria-hidden />
+                      {t}
+                    </span>
+                  }
+                  w={o.byTimeClass[t]!}
+                />
+              )
+            })}
           </div>
         </Card>
       </div>
 
       <OpeningsSection openings={openings} games={games} />
 
-      <ReviewInsights games={games} mistakes={mistakes} />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <PlaystyleCard style={style} />
+        <ReviewInsights games={games} mistakes={mistakes} />
+      </div>
+
+      <Card title="When you play best" icon={CalendarDays} note="Your score by weekday and hour. Cells need 3+ games to be coloured.">
+        <ScoreHeatmap grid={o.byWeekdayHour} dark={dark} />
+      </Card>
 
       <div className="grid gap-5 md:grid-cols-2">
-        <Card title="Vs opponent rating">
+        <Card title="Vs opponent rating" icon={Swords}>
           <div className="space-y-3">
             {o.byOppDiff.map((b) => (
               <WdlRow key={b.label} label={b.label} w={b.wdl} />
             ))}
           </div>
         </Card>
-        <Card title="By game length">
+        <Card title="By game length" icon={Ruler}>
           <div className="space-y-3">
             {o.byLength.map((b) => (
               <WdlRow key={b.label} label={b.label} w={b.wdl} />
             ))}
           </div>
         </Card>
-        <Card title="How your games end">
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <TermList title="Wins" m={o.terminations.wins} />
-            <TermList title="Losses" m={o.terminations.losses} />
+        <Card title="How your games end" icon={Flag}>
+          <div className="grid grid-cols-2 gap-5 text-sm">
+            <TermList title="Wins" m={o.terminations.wins} tone="win" />
+            <TermList title="Losses" m={o.terminations.losses} tone="loss" />
           </div>
         </Card>
-        <Card title="Time management" note="Average seconds per move (with increment), from clock data">
+        <Card title="Time management" icon={Timer} note="Average seconds per move (with increment), from clock data">
           <ResponsiveContainer width="100%" height={180}>
             <BarChart data={time.perMove} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
               <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
@@ -231,27 +305,19 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
                   ) : null
                 }
               />
-              <Bar dataKey="seconds" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={48} />
+              <Bar dataKey="seconds" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={24} />
             </BarChart>
           </ResponsiveContainer>
-          <div className="mt-2 text-sm text-stone-500">
-            Lost on time: <b className="text-stone-900 dark:text-stone-100">{time.timeouts}</b> games
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-500">
+            <span className="flex items-center gap-1.5">
+              <Clock size={14} aria-hidden /> Lost on time: <b className="text-stone-900 dark:text-stone-100">{time.timeouts}</b>
+            </span>
             {mistakes.analysed > 0 && (
-              <>
-                {' '}
-                · Blunders with under 30s left: <b className="text-stone-900 dark:text-stone-100">{mistakes.lowClockBlunders}</b>
-              </>
+              <span className="flex items-center gap-1.5">
+                <Zap size={14} aria-hidden /> Blunders under 30s: <b className="text-stone-900 dark:text-stone-100">{mistakes.lowClockBlunders}</b>
+              </span>
             )}
           </div>
-        </Card>
-      </div>
-
-      <div className="grid gap-5 md:grid-cols-2">
-        <Card title="Score by hour of day">
-          <ScoreBars data={o.byHour.map((w, h) => ({ label: `${h}`, w }))} />
-        </Card>
-        <Card title="Score by weekday">
-          <ScoreBars data={o.byWeekday.map((w, d) => ({ label: WEEKDAYS[d], w }))} />
         </Card>
       </div>
     </div>
@@ -262,12 +328,18 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
 
 function OpeningsSection({ openings, games }: { openings: OpeningRow[]; games: GameRecord[] }) {
   const [explore, setExplore] = useState<{ color: 'white' | 'black'; family?: string } | null>(null)
+  // The opening book (for thumbnail positions) loads lazily.
+  const [bookReady, setBookReady] = useState(false)
+  useEffect(() => {
+    loadBook().then(() => setBookReady(true))
+  }, [])
   return (
     <div className="space-y-5">
       <div className="grid gap-5 lg:grid-cols-2">
         {(['white', 'black'] as const).map((color) => (
           <Card
             key={color}
+            icon={BookOpen}
             title={`Openings as ${color === 'white' ? 'White' : 'Black'}`}
             action={
               <button className="text-xs text-[#81b64c] hover:underline" onClick={() => setExplore({ color })}>
@@ -275,7 +347,12 @@ function OpeningsSection({ openings, games }: { openings: OpeningRow[]; games: G
               </button>
             }
           >
-            <OpeningTable rows={openings.filter((r) => r.color === color).slice(0, 10)} onExplore={(family) => setExplore({ color, family })} />
+            <OpeningTable
+              rows={openings.filter((r) => r.color === color).slice(0, 10)}
+              color={color}
+              fenOf={bookReady ? familyFen : () => null}
+              onExplore={(family) => setExplore({ color, family })}
+            />
           </Card>
         ))}
       </div>
@@ -284,18 +361,24 @@ function OpeningsSection({ openings, games }: { openings: OpeningRow[]; games: G
   )
 }
 
-function OpeningTable({ rows, onExplore }: { rows: OpeningRow[]; onExplore: (family: string) => void }) {
+function OpeningTable(props: {
+  rows: OpeningRow[]
+  color: 'white' | 'black'
+  fenOf: (family: string) => string | null
+  onExplore: (family: string) => void
+}) {
+  const { rows, onExplore } = props
   const [open, setOpen] = useState<string | null>(null)
   if (rows.length === 0) return <Empty>No games.</Empty>
   return (
-    <table className="w-full text-sm">
+    <table className="w-full table-fixed text-sm">
       <thead>
         <tr className="text-left text-xs text-stone-500">
           <th className="pb-2 font-medium">Opening</th>
-          <th className="pb-2 text-right font-medium">Games</th>
-          <th className="w-28 pb-2 pl-3 font-medium">Results</th>
-          <th className="pb-2 text-right font-medium">Score</th>
-          <th className="pb-2 text-right font-medium" title="Average accuracy in reviewed games">
+          <th className="w-14 pb-2 text-right font-medium">Games</th>
+          <th className="w-20 pb-2 pl-3 font-medium">Results</th>
+          <th className="w-14 pb-2 text-right font-medium">Score</th>
+          <th className="w-14 pb-2 text-right font-medium" title="Average accuracy in reviewed games">
             Acc.
           </th>
         </tr>
@@ -307,16 +390,30 @@ function OpeningTable({ rows, onExplore }: { rows: OpeningRow[]; onExplore: (fam
               className="cursor-pointer border-t border-black/5 hover:bg-black/[0.03] dark:border-white/5 dark:hover:bg-white/[0.03]"
               onClick={() => setOpen(open === r.name ? null : r.name)}
             >
-              <td className="max-w-0 truncate py-1.5 pr-2" title={r.name}>
-                <span className="mr-1 text-stone-400">{open === r.name ? '▾' : '▸'}</span>
-                {r.name}
+              <td className="max-w-0 py-1.5 pr-2" title={r.name}>
+                <span className="flex items-center gap-2">
+                  {(() => {
+                    const fen = props.fenOf(r.name)
+                    return fen ? <MiniBoard fen={fen} size={34} orientation={props.color} /> : <span className="h-[34px] w-[34px] shrink-0 rounded-[3px] bg-black/5 dark:bg-white/5" />
+                  })()}
+                  <span className="truncate">{r.name}</span>
+                </span>
               </td>
               <td className="py-1.5 text-right tabular-nums">{r.games}</td>
               <td className="py-1.5 pl-3">
                 <WdlBar w={r.wdl} />
               </td>
               <td className="py-1.5 text-right tabular-nums">{score(r.wdl).toFixed(0)}%</td>
-              <td className="py-1.5 text-right tabular-nums text-stone-500">{r.accuracy ? r.accuracy.toFixed(0) : '–'}</td>
+              <td className="py-1.5 text-right tabular-nums text-stone-500">
+                {r.accuracy ? (
+                  <span className="inline-flex items-center gap-1">
+                    {r.accuracy.toFixed(0)}
+                    <ClassIcon cls={phaseGrade(r.accuracy)} size={14} />
+                  </span>
+                ) : (
+                  '–'
+                )}
+              </td>
             </tr>
             {open === r.name && (
               <tr>
@@ -424,6 +521,7 @@ function ReviewInsights({ games, mistakes }: { games: GameRecord[]; mistakes: Re
   return (
     <Card
       title="Mistakes & accuracy"
+      icon={Target}
       note={`From ${mistakes.analysed} reviewed game${mistakes.analysed === 1 ? '' : 's'} of ${games.length}. Reviews run in your browser.`}
       action={
         running ? (
@@ -448,7 +546,7 @@ function ReviewInsights({ games, mistakes }: { games: GameRecord[]; mistakes: Re
       {mistakes.analysed === 0 && mistakes.accuracyTrend.length === 0 ? (
         <Empty>Review some games to see where you lose points.</Empty>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1fr_1.3fr]">
+        <div className="space-y-5">
           <div className="space-y-4">
             {mistakes.analysed > 0 && (
               <>
@@ -462,6 +560,18 @@ function ReviewInsights({ games, mistakes }: { games: GameRecord[]; mistakes: Re
                       <div className="text-[11px] capitalize text-stone-500">{c === 'miss' ? 'misses' : c === 'inaccuracy' ? 'inaccuracies' : `${c}s`} / game</div>
                     </div>
                   ))}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {PHASES.map((p) => {
+                    const acc = mistakes.phaseAccuracy[p]
+                    return (
+                      <div key={p} className="flex flex-col items-center gap-1 rounded-lg bg-black/[0.03] p-2 dark:bg-white/[0.04]" title="Average move accuracy in this phase">
+                        {acc === null ? <span className="h-6 text-stone-500">–</span> : <ClassIcon cls={phaseGrade(acc)} size={24} />}
+                        <div className="text-sm font-bold tabular-nums">{acc === null ? '–' : `${acc.toFixed(0)}%`}</div>
+                        <div className="text-[11px] capitalize text-stone-500">{p}</div>
+                      </div>
+                    )
+                  })}
                 </div>
                 <div>
                   <div className="mb-1 text-xs font-medium text-stone-500">Mistakes + blunders per 100 moves, by phase</div>
