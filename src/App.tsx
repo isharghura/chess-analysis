@@ -9,6 +9,7 @@ import Home from './pages/Home'
 import { useSettings } from './settings'
 import { applyBoardStyle } from './theme/boards'
 import { unlockAudio } from './theme/sound'
+import { CoachAppLink } from './coach/AppLink'
 
 const Review = lazy(() => import('./pages/Review'))
 const Games = lazy(() => import('./pages/Games'))
@@ -135,6 +136,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <CoachAppLink />
       <Header />
       <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <Suspense fallback={<div className="p-8 text-stone-500">Loading…</div>}>

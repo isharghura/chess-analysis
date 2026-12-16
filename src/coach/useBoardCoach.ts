@@ -21,6 +21,8 @@ export interface CoachBoard {
   parsed: ParsedGame
   reviews: MoveReview[] | undefined
   summary: ReviewSummary | undefined
+  /** Progress of the review while it runs. */
+  progress: { done: number; total: number } | null
   positions: PositionEval[]
   ply: number
   fen: string
@@ -91,6 +93,7 @@ function getState(b: CoachBoard) {
     engineLines: b.liveLines.slice(0, 3).map((l) => ({ eval: formatEval(l), depth: l.depth, line: pvToSan(b.fen, l.pv, 8).join(' ') })),
     moves: moves.join(' '),
     reviewed: !!b.reviews,
+    reviewProgress: b.progress && !b.reviews ? `${Math.round((100 * b.progress.done) / Math.max(1, b.progress.total))}%` : undefined,
     classCounts: b.reviews ? countClasses(b.reviews) : undefined,
   }
 }
@@ -106,22 +109,73 @@ function countClasses(reviews: MoveReview[]) {
 }
 
 const nextFrame = () => new Promise((r) => setTimeout(r, 60))
+const REVIEW_WAIT_MS = 25_000
+
+/** The `get_review` tool: the summary and key moments, waiting a while for a review in progress. */
+async function getReview(board: RefObject<CoachBoard | null>) {
+  const until = Date.now() + REVIEW_WAIT_MS
+  while (!board.current?.summary && board.current?.progress && Date.now() < until) await new Promise((r) => setTimeout(r, 500))
+  const b = board.current!
+  const s = b.summary
+  if (!s) {
+    if (b.progress)
+      return `The review is still running (${Math.round((100 * b.progress.done) / Math.max(1, b.progress.total))}%). Call get_review again in a little while.`
+    return 'This game has no review. Ask the user to press "Review" on the Game Review tab, or open it again.'
+  }
+  const side = (c: 'white' | 'black') => ({
+    accuracy: s.accuracy[c] === null ? null : +s.accuracy[c].toFixed(1),
+    estimatedRating: s.estimatedRating[c],
+    counts: Object.fromEntries(Object.entries(s.counts[c]).filter(([cls]) => LIVE_CLASSES.has(cls as MoveClass))),
+  })
+  return {
+    studentColor: b.game.userColor ?? 'unknown',
+    opening: s.opening?.name ?? b.game.opening,
+    white: side('white'),
+    black: side('black'),
+    keyMoments: s.keyMoments.flatMap((ply) => {
+      const r = b.reviews?.[ply - 1]
+      if (!r) return []
+      const before = b.positions[ply - 1]?.lines[0]
+      const after = b.positions[ply]?.lines[0]
+      return [
+        {
+          ply,
+          move: moveLabel(ply, r.san),
+          by: r.color === 'w' ? 'white' : 'black',
+          class: r.cls,
+          best: r.bestUci !== r.uci ? r.bestSan : undefined,
+          bestLine: r.bestPv && r.bestUci !== r.uci ? pvToSan(r.fenBefore, r.bestPv, 8).join(' ') : undefined,
+          eval: before && after ? `${formatEval(before)} → ${formatEval(after)}` : undefined,
+          note: r.coach,
+        },
+      ]
+    }),
+  }
+}
 
 /**
  * Connects the review board to the coach: provides the board tools, keeps the
  * coach's drawings for the position they were made on, and sends live
  * comments when live coaching is on.
  */
-export function useBoardCoach(board: RefObject<CoachBoard | null>, thread: string, at: { ply: number; fen: string; onVariation: boolean; reviewed: boolean }) {
+export function useBoardCoach(
+  board: RefObject<CoachBoard | null>,
+  thread: string,
+  gameId: string,
+  at: { ply: number; fen: string; onVariation: boolean; reviewed: boolean },
+) {
   const [drawn, setDrawn] = useState<{ fen: string; shapes: DrawShape[] } | null>(null)
   const live = useCoach((s) => s.live)
   const status = useCoach((s) => s.status)
+  // Live comments are chat turns: only when the coach chats in the app.
+  const chat = useCoach((s) => s.chat)
   const sent = useRef(new Set<number>())
 
   useEffect(
     () =>
       provideBoard({
         get_state: () => getState(board.current!),
+        get_review: () => getReview(board),
         goto_ply: async (a) => {
           const b = board.current!
           const ply = Math.max(0, Math.min(b.parsed.moves.length, Number(a.ply) || 0))
@@ -191,14 +245,14 @@ export function useBoardCoach(board: RefObject<CoachBoard | null>, thread: strin
           coachSays(thread, String(a.text ?? ''))
           return 'Shown.'
         },
-      }),
-    [board, thread],
+      }, gameId),
+    [board, thread, gameId],
   )
 
   // Live coaching: comment on important moves the student stops on.
   const { ply, onVariation, reviewed } = at
   useEffect(() => {
-    if (!live || status !== 'ready' || onVariation || ply === 0 || !reviewed || sent.current.has(ply)) return
+    if (!live || !chat || status !== 'ready' || onVariation || ply === 0 || !reviewed || sent.current.has(ply)) return
     const t = setTimeout(() => {
       const cur = board.current
       const r = cur?.reviews?.[ply - 1]
@@ -213,7 +267,7 @@ export function useBoardCoach(board: RefObject<CoachBoard | null>, thread: strin
       })
     }, 700)
     return () => clearTimeout(t)
-  }, [ply, live, status, onVariation, reviewed, board, thread])
+  }, [ply, live, chat, status, onVariation, reviewed, board, thread])
 
   return drawn && drawn.fen === at.fen ? drawn.shapes : []
 }

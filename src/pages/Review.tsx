@@ -278,6 +278,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       parsed,
       reviews,
       summary: savedAnalysis?.summary,
+      progress,
       positions,
       ply,
       fen,
@@ -297,7 +298,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       },
     }
   })
-  const coachShapes = useBoardCoach(coachBoard, thread, { ply, fen, onVariation: !!variation, reviewed: !!reviews })
+  const coachShapes = useBoardCoach(coachBoard, thread, game.id, { ply, fen, onVariation: !!variation, reviewed: !!reviews })
   const coachContext = () => (coachBoard.current ? boardContext(coachBoard.current) : '')
   const coachPrompt = () => (coachBoard.current ? gamePrompt(coachBoard.current) : '')
   const where = variation ? 'in this side line' : ply === 0 ? 'at the start' : `after ${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'} ${parsed.moves[ply - 1].san}`
