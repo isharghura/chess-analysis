@@ -25,5 +25,5 @@ export default defineConfig({
   server: { headers: isolationHeaders, proxy: chesscomProxy },
   preview: { headers: isolationHeaders, proxy: chesscomProxy },
   build: { chunkSizeWarningLimit: 1000 },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.ts', 'coach/**/*.test.ts'] },
 })

@@ -1,0 +1,296 @@
+import { ArrowUp, Eye, GraduationCap, Loader2, PenLine, RotateCcw, Sparkles, Square, Terminal, Unplug, Zap } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ask, pair, resetThread, retry, setLive, stop, unpair, useCoach, useCoachLink, type ChatMsg } from '../coach/client'
+import type { BoardToolName } from '../coach/protocol'
+
+const TOOL_NOTE: Partial<Record<BoardToolName, { icon: typeof PenLine; text: string }>> = {
+  draw: { icon: PenLine, text: 'Drew on the board' },
+  play_line: { icon: Eye, text: 'Showed a line' },
+  goto_ply: { icon: Eye, text: 'Moved the board' },
+  analyse: { icon: Zap, text: 'Asked Stockfish' },
+  human_moves: { icon: Sparkles, text: 'Checked human moves' },
+}
+
+const NO_MSGS: ChatMsg[] = []
+
+const QUICK = ['Why was this move bad?', 'What’s the plan here?', 'What should I have played?', 'What should I study from this game?', 'What’s my playstyle?']
+
+export function CoachPanel(props: {
+  thread: string
+  /** The [Board] block sent with each question. */
+  context: () => string
+  /** Short label of the position, e.g. "after 12. Nxe5". */
+  where: string
+}) {
+  useCoachLink()
+  const status = useCoach((s) => s.status)
+  const error = useCoach((s) => s.error)
+  const msgs = useCoach((s) => s.threads[props.thread] ?? NO_MSGS)
+  const busy = useCoach((s) => s.busy)
+  const live = useCoach((s) => s.live)
+  const [text, setText] = useState('')
+  const end = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' })
+  }, [msgs])
+
+  if (status === 'unpaired' || status === 'denied') return <PairCard error={status === 'denied' ? error : null} />
+
+  const send = (q: string) => {
+    if (!q.trim()) return
+    ask(props.thread, q.trim(), { context: props.context() })
+    setText('')
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 border-b border-black/5 px-4 py-2 text-xs dark:border-white/5">
+        <span
+          className={`h-2 w-2 rounded-full ${status === 'ready' ? 'bg-[var(--win)]' : status === 'connecting' ? 'animate-pulse bg-amber-500' : 'bg-[var(--loss)]'}`}
+          aria-hidden
+        />
+        <span className="text-stone-500">{status === 'ready' ? 'Coach connected' : status === 'connecting' ? 'Connecting…' : 'Coach offline'}</span>
+        <label className="ml-auto flex cursor-pointer items-center gap-1.5" title="Comment on important moves as you step through the game">
+          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-[#81b64c]" />
+          Live coaching
+        </label>
+        {msgs.length > 0 && (
+          <button className="text-stone-500 hover:text-stone-900 dark:hover:text-stone-100" title="New conversation" onClick={() => resetThread(props.thread)}>
+            <RotateCcw size={14} />
+          </button>
+        )}
+      </div>
+
+      {status === 'offline' ? (
+        <div className="m-4 space-y-3 rounded-lg bg-black/5 p-4 text-sm dark:bg-white/5">
+          <div className="flex items-center gap-2 font-semibold">
+            <Unplug size={16} /> Can’t reach the coach
+          </div>
+          <p className="text-stone-600 dark:text-stone-300">
+            Start it in the project folder, then retry:
+          </p>
+          <pre className="rounded bg-black/80 px-3 py-2 font-mono text-xs text-stone-100">npm run coach</pre>
+          <div className="flex gap-2">
+            <button className="btn-primary" onClick={retry}>
+              Retry
+            </button>
+            <button className="btn-ghost" onClick={unpair}>
+              Use another pairing code
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+          {msgs.length === 0 && (
+            <div className="space-y-3 text-sm text-stone-500">
+              <div className="flex items-start gap-2.5">
+                <CoachAvatar />
+                <p className="pt-1">
+                  Ask me about any move. I’ll explain it and draw on the board. Turn on <b>Live coaching</b> and I’ll comment on the important moves as you step
+                  through the game.
+                </p>
+              </div>
+            </div>
+          )}
+          {msgs.map((m) => (
+            <Message key={m.id} m={m} />
+          ))}
+          <div ref={end} />
+        </div>
+      )}
+
+      <div className="border-t border-black/5 p-3 dark:border-white/5">
+        <div className="mb-2 flex flex-wrap gap-1">
+          {QUICK.map((q) => (
+            <button key={q} disabled={status !== 'ready'} onClick={() => send(q)} className="chip bg-black/5 hover:bg-black/10 disabled:opacity-40 dark:bg-white/5 dark:hover:bg-white/10">
+              {q}
+            </button>
+          ))}
+        </div>
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            send(text)
+          }}
+        >
+          <textarea
+            value={text}
+            rows={1}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                send(text)
+              }
+            }}
+            placeholder={`Ask about the position ${props.where}`}
+            disabled={status !== 'ready'}
+            className="max-h-32 min-h-[38px] flex-1 resize-none rounded-lg border border-black/10 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#81b64c] dark:border-white/10"
+          />
+          {busy ? (
+            <button type="button" onClick={stop} className="btn-ghost h-[38px] w-[38px] !p-0" title="Stop">
+              <Square size={14} className="mx-auto" />
+            </button>
+          ) : (
+            <button type="submit" disabled={!text.trim() || status !== 'ready'} className="btn-primary h-[38px] w-[38px] !p-0 disabled:opacity-40" title="Send">
+              <ArrowUp size={16} className="mx-auto" />
+            </button>
+          )}
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function CoachAvatar() {
+  return (
+    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#81b64c] text-white">
+      <GraduationCap size={16} aria-hidden />
+    </div>
+  )
+}
+
+function Message({ m }: { m: ChatMsg }) {
+  if (m.role === 'user')
+    return m.live ? (
+      <div className="flex items-center gap-2 text-xs text-stone-500">
+        <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+        {m.text}
+        <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+      </div>
+    ) : (
+      <div className="ml-8 rounded-xl rounded-br-sm bg-[#81b64c]/15 px-3 py-2 text-sm">{m.text}</div>
+    )
+  return (
+    <div className="flex items-start gap-2.5">
+      <CoachAvatar />
+      <div className="min-w-0 flex-1 space-y-1.5 pt-0.5 text-sm">
+        {m.tools.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {m.tools.map((t) => {
+              const note = TOOL_NOTE[t]
+              if (!note) return null
+              return (
+                <span key={t} className="inline-flex items-center gap-1 rounded-full bg-[#9b6fd6]/15 px-2 py-0.5 text-[11px] text-[#7d55b8] dark:text-[#c4a6ee]">
+                  <note.icon size={11} aria-hidden /> {note.text}
+                </span>
+              )
+            })}
+          </div>
+        )}
+        {m.text ? <Markdown text={m.text} /> : m.pending ? <Loader2 size={16} className="animate-spin text-stone-400" /> : null}
+        {m.pending && m.text && <span className="inline-block h-3.5 w-1.5 animate-pulse bg-stone-400 align-middle" />}
+        {m.error && <div className="rounded-md bg-[var(--loss)]/10 px-2 py-1 text-xs text-[var(--loss)]">{m.error}</div>}
+      </div>
+    </div>
+  )
+}
+
+/** Just enough Markdown for coach replies: paragraphs, bullets, bold, italics, code. */
+function Markdown({ text }: { text: string }) {
+  const blocks: ReactNode[] = []
+  let list: string[] = []
+  const flush = () => {
+    if (list.length) blocks.push(<ul key={blocks.length} className="list-disc space-y-0.5 pl-5">{list.map((l, i) => <li key={i}>{inline(l)}</li>)}</ul>)
+    list = []
+  }
+  for (const line of text.split('\n')) {
+    const bullet = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/)
+    if (bullet) list.push(bullet[1])
+    else {
+      flush()
+      if (line.trim()) blocks.push(<p key={blocks.length}>{inline(line.replace(/^#+\s*/, ''))}</p>)
+    }
+  }
+  flush()
+  return <div className="space-y-2 leading-relaxed">{blocks}</div>
+}
+
+function inline(s: string): ReactNode {
+  const parts = s.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
+  return parts.map((p, i) =>
+    p.startsWith('**') && p.endsWith('**') ? (
+      <strong key={i}>{p.slice(2, -2)}</strong>
+    ) : p.startsWith('`') && p.endsWith('`') ? (
+      <code key={i} className="rounded bg-black/5 px-1 font-mono text-[12px] dark:bg-white/10">
+        {p.slice(1, -1)}
+      </code>
+    ) : p.startsWith('*') && p.endsWith('*') && p.length > 2 ? (
+      <em key={i}>{p.slice(1, -1)}</em>
+    ) : (
+      <Fragment key={i}>{p}</Fragment>
+    ),
+  )
+}
+
+function PairCard({ error }: { error: string | null }) {
+  const [code, setCode] = useState('')
+  return (
+    <div className="space-y-4 overflow-y-auto p-4 text-sm">
+      <div className="flex items-center gap-3">
+        <CoachAvatar />
+        <div>
+          <div className="font-semibold">Your own chess coach</div>
+          <div className="text-xs text-stone-500">Powered by Claude Code on your computer</div>
+        </div>
+      </div>
+      <p className="text-stone-600 dark:text-stone-300">
+        The coach runs through Claude Code with your own Claude plan. No API key is needed. It can only look at and draw on this board: it has no access to your
+        files or terminal.
+      </p>
+      <ol className="space-y-3">
+        <li className="flex gap-2">
+          <Step n={1} />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div>
+              Install <a className="text-[#81b64c] underline" href="https://claude.com/claude-code" target="_blank" rel="noreferrer">Claude Code</a> and log in (skip if you have it).
+            </div>
+          </div>
+        </li>
+        <li className="flex gap-2">
+          <Step n={2} />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div>In the check-yourself folder, run:</div>
+            <pre className="flex items-center gap-2 rounded bg-black/80 px-3 py-2 font-mono text-xs text-stone-100">
+              <Terminal size={12} aria-hidden /> npm run coach
+            </pre>
+          </div>
+        </li>
+        <li className="flex gap-2">
+          <Step n={3} />
+          <form
+            className="min-w-0 flex-1 space-y-1.5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (code.trim()) pair(code)
+            }}
+          >
+            <div>Paste the pairing code it prints:</div>
+            <div className="flex gap-2">
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="ABCD-EFGH-JKLM"
+                className="min-w-0 flex-1 rounded-lg border border-black/10 bg-transparent px-3 py-1.5 font-mono uppercase tracking-wider outline-none focus:border-[#81b64c] dark:border-white/10"
+              />
+              <button className="btn-primary" disabled={!code.trim()}>
+                Connect
+              </button>
+            </div>
+          </form>
+        </li>
+      </ol>
+      {error && <div className="rounded-md bg-[var(--loss)]/10 p-2 text-xs text-[var(--loss)]">{error}</div>}
+      <p className="text-xs text-stone-500">
+        Safari may block the connection to your computer; use Chrome or Firefox. On a hosted copy of the app, start the bridge with{' '}
+        <code className="font-mono">COACH_ORIGINS=https://your-site</code>.
+      </p>
+    </div>
+  )
+}
+
+function Step({ n }: { n: number }) {
+  return <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-black/10 text-[11px] font-bold dark:bg-white/10">{n}</span>
+}

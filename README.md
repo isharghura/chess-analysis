@@ -25,6 +25,11 @@ Stockfish runs in your browser via WebAssembly. Your data stays in your browser 
   - For the move just played: "38% of 1180-rated players would play Nxe5 here; the best move is found by 46%". This tells you whether a mistake was a common one, and how hard the right move was to find.
   - Ratings: the game's own ratings, presets (1100/1500/1900) or custom.
   - Model: Small (10.8 MB) or Large (45.8 MB), downloaded once on first use.
+- **AI coach (Claude Code)**:
+  - A Coach tab in every game review. Ask about any move ("why was this bad?", "what's the plan?") and the coach answers in plain words while drawing arrows and circles on the board, playing out lines, and checking them with Stockfish and Maia.
+  - **Live coaching**: step through your game and the coach comments on each important move as you land on it.
+  - "What's my playstyle?" reads your stats and gives you a (fun) profile.
+  - It runs on **your own Claude plan through Claude Code** on your computer, so there's no API key. See [The coach](#the-coach).
 - **Import**:
   - chess.com and lichess by username, with incremental sync.
   - Or paste a PGN.
@@ -70,6 +75,41 @@ npm run build
 | `src/stats/` | Pure stats functions |
 | `src/puzzles/` | Puzzle generation from your games, lichess opening puzzles |
 | `src/db/` | Dexie (IndexedDB) schema, export and import |
+| `src/coach/`, `coach/` | Coach client and board tools in the app; the local bridge and MCP server that run Claude Code |
+
+## The coach
+
+The coach is Claude, running through [Claude Code](https://claude.com/claude-code) on your computer with your own Claude login (Pro or Max). Nothing needs an API key.
+
+1. Install Claude Code and log in once (`claude`, then follow the prompts).
+2. In this folder run:
+   ```bash
+   npm run coach
+   ```
+   It prints a pairing code.
+3. Open a game review, choose the **Coach** tab and paste the code. The app remembers it.
+
+How it works: `coach/bridge.ts` listens on `127.0.0.1:7317`. Each question runs `claude -p` with **no built-in tools** (no shell, no files) and only the board tools in `coach/board-mcp.ts`: `get_state`, `goto_ply`, `draw`, `play_line`, `analyse`, `human_moves`, `get_profile` and `say`. Their calls are passed to the app over a WebSocket, and the app runs them on the board. Your own Claude Code settings, hooks and plugins are not loaded. If `ANTHROPIC_API_KEY` is set, the bridge removes it, so the coach always uses your subscription.
+
+It's meant for you, on your machine. Each person runs their own bridge with their own Claude login.
+
+Options (environment variables):
+
+| Variable | Default | What |
+| --- | --- | --- |
+| `COACH_ORIGINS` | – | Extra sites allowed to connect, comma-separated, e.g. `https://check-yourself.pages.dev`. Pages on `localhost` are always allowed. |
+| `COACH_MODEL` | Claude Code's default | Model alias for the coach, e.g. `sonnet` for faster replies |
+| `COACH_PORT` | `7317` | Port (the app expects 7317) |
+
+**Coach from a terminal instead.** With `npm run coach` running and a game open in the app, add the board tools to an ordinary Claude Code session:
+
+```bash
+claude mcp add chess-board -- node "$PWD/coach/board-mcp.ts"
+```
+
+Then ask Claude about the game in your terminal, and the board in the browser follows along.
+
+Needs Node 22.18 or newer (it runs the TypeScript directly). Safari may block a page from talking to `127.0.0.1`; use Chrome or Firefox.
 
 ## Deploying
 
