@@ -1,23 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, CalendarDays, Clock, Target, Flag, Flame, Gamepad2, Ruler, Swords, Timer, TrendingDown, TrendingUp, Trophy, Zap } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useBatch } from '../analysis/batch'
 import { RANGES, TIME_CLASSES } from '../stats/filters'
-import { Card, Tile, Empty, ChartTip, WdlText, WdlBar, WdlRow, TermList } from '../components/statsUi'
-import { MiniBoard, ResultStrip, ScoreHeatmap, Sparkline, WdlDonut, WdlLegend } from '../components/statsVisuals'
-import { TIME_CLASS_ICON } from '../components/icons'
+import { Card, Figure, Empty, ChartTip, WdlText, WdlBar, WdlRow, TermList } from '../components/statsUi'
+import { MiniBoard, ResultStrip, ScoreHeatmap, WdlDonut, WdlLegend } from '../components/statsVisuals'
 import { InsightCards, PlaystyleCard } from '../components/PlaystyleCard'
 import { AchievementsCard } from '../components/Achievements'
 import { useAchievements } from '../achievements/useAchievements'
 import { insights } from '../stats/insights'
 import { playstyle } from '../stats/playstyle'
-import { ClassIcon } from '../components/ClassIcon'
 import { db, type AnalysisRecord, type GameRecord, type TimeClass } from '../db/db'
 import { dateTick, formatDate } from '../lib/format'
 import { PHASES } from '../lib/chess'
-import { phaseGrade } from '../analysis/accuracy'
 import { familyFen, loadBook } from '../openings/book'
 import { accountKey, useSettings } from '../settings'
 import { isFriendGame } from '../import/owner'
@@ -74,7 +70,7 @@ export default function Stats() {
     )
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4">
+    <div className="mx-auto max-w-6xl space-y-8 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold">Stats</h1>
         <select className="input" value={account} onChange={(e) => setAccount(e.target.value)}>
@@ -138,35 +134,23 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
   const reviewedCount = games.filter((g) => analyses.has(g.id)).length
   const ratingDelta = ratings.length > 1 ? ratings[ratings.length - 1].rating - ratings[Math.max(0, ratings.length - 31)].rating : 0
 
-  return (
-    <div className="space-y-5">
-      <InsightCards items={found} />
+  const peak = ratings.length ? Math.max(...ratings.map((r) => r.rating)) : null
 
-      {/* Headline tiles */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Tile icon={Gamepad2} label="Games" value={total(o.all).toLocaleString()} sub={`${reviewedCount} reviewed`} />
-        <Tile
-          icon={Trophy}
-          accent="var(--win)"
-          label="Score"
-          value={`${score(o.all).toFixed(1)}%`}
-          sub={<WdlText w={o.all} />}
-          visual={<WdlDonut w={o.all} size={56} />}
-        />
-        <Tile
-          icon={ratingDelta < 0 ? TrendingDown : TrendingUp}
-          label={`${tc} rating`}
+  return (
+    <div className="space-y-10">
+      <div className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4">
+        <Figure label="Games" value={total(o.all).toLocaleString()} sub={`${reviewedCount} reviewed`} />
+        <Figure label="Score" value={`${score(o.all).toFixed(1)}%`} sub={<WdlText w={o.all} />} />
+        <Figure
+          label={`${tc[0].toUpperCase()}${tc.slice(1)} rating`}
           value={ratings.at(-1)?.rating ?? '–'}
-          sub={ratings.length ? `${ratingDelta >= 0 ? '+' : ''}${ratingDelta} recently · peak ${Math.max(...ratings.map((r) => r.rating))}` : undefined}
-          visual={<Sparkline values={ratings.slice(-30).map((r) => r.rating)} width={96} />}
+          sub={ratings.length ? `${ratingDelta >= 0 ? '+' : '−'}${Math.abs(ratingDelta)} lately, peak ${peak}` : undefined}
         />
-        <Tile
-          icon={Flame}
-          accent="#e6912c"
+        <Figure
           label="Win streak"
           value={o.streak.current}
           sub={
-            <span className="flex flex-col gap-1">
+            <span className="flex flex-wrap items-baseline gap-x-2">
               best {o.streak.best}
               <ResultStrip results={o.recent} />
             </span>
@@ -174,29 +158,31 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
-        <Card title="Rating" icon={TrendingUp}>
-          {timeClass === 'all' && (
-            <div className="mb-2 flex flex-wrap gap-1">
-              {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => {
-                const Icon = TIME_CLASS_ICON[t]
-                return (
+      <InsightCards items={found} />
+
+      <div className="grid gap-x-10 gap-y-10 lg:grid-cols-[2fr_1fr]">
+        <Card
+          title="Rating"
+          action={
+            timeClass === 'all' && (
+              <div className="flex gap-3 text-sm">
+                {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => (
                   <button
                     key={t}
                     onClick={() => setRatingTc(t)}
-                    className={`chip flex items-center gap-1 capitalize ${tc === t ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
+                    className={`capitalize ${tc === t ? 'font-semibold underline decoration-2 underline-offset-4' : 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-100'}`}
                   >
-                    <Icon size={12} aria-hidden />
                     {t}
                   </button>
-                )
-              })}
-            </div>
-          )}
+                ))}
+              </div>
+            )
+          }
+        >
           {ratings.length < 2 ? (
             <Empty>Not enough rated {tc} games.</Empty>
           ) : (
-            <ResponsiveContainer width="100%" height={240}>
+            <ResponsiveContainer width="100%" height={260}>
               <AreaChart data={ratings} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
                 <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                 <XAxis
@@ -219,77 +205,60 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
                     ) : null
                   }
                 />
-                <Area type="monotone" dataKey="rating" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1)" fillOpacity={0.1} dot={false} activeDot={{ r: 4 }} />
+                <Area type="monotone" dataKey="rating" stroke="var(--series-1)" strokeWidth={1.5} fill="var(--series-1)" fillOpacity={0.08} dot={false} activeDot={{ r: 3 }} />
               </AreaChart>
             </ResponsiveContainer>
           )}
         </Card>
-        <Card title="Results" icon={Trophy}>
-          <div className="mb-4 flex flex-wrap items-center justify-around gap-2">
-            {(['white', 'black'] as const).map((c) => (
-              <div key={c} className="flex flex-col items-center gap-1.5">
-                <WdlDonut w={o.byColor[c]} size={96} label={`${total(o.byColor[c])} games`} />
-                <span className="flex items-center gap-1.5 text-xs font-medium">
-                  <span className={`h-3 w-3 rounded-sm ring-1 ring-black/30 ${c === 'white' ? 'bg-white' : 'bg-stone-800'}`} />
-                  As {c === 'white' ? 'White' : 'Black'}
-                </span>
-              </div>
-            ))}
+        <Card title="Results">
+          <div className="mb-5 flex items-center gap-5">
+            <WdlDonut w={o.all} size={96} label={`${total(o.all)} games`} />
             <WdlLegend w={o.all} />
           </div>
-          <div className="space-y-3 border-t border-black/5 pt-3 dark:border-white/5">
-            {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => {
-              const Icon = TIME_CLASS_ICON[t]
-              return (
-                <WdlRow
-                  key={t}
-                  label={
-                    <span className="flex items-center gap-1.5 capitalize">
-                      <Icon size={14} className="text-stone-500" aria-hidden />
-                      {t}
-                    </span>
-                  }
-                  w={o.byTimeClass[t]!}
-                />
-              )
-            })}
+          <div className="space-y-3">
+            {(['white', 'black'] as const).map((c) => (
+              <WdlRow key={c} label={c === 'white' ? 'As White' : 'As Black'} w={o.byColor[c]} />
+            ))}
+            {TIME_CLASSES.filter((t) => o.byTimeClass[t]).map((t) => (
+              <WdlRow key={t} label={<span className="capitalize">{t}</span>} w={o.byTimeClass[t]!} />
+            ))}
           </div>
         </Card>
       </div>
 
       <OpeningsSection openings={openings} games={games} />
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
         <PlaystyleCard style={style} />
         <ReviewInsights games={games} mistakes={mistakes} />
       </div>
 
-      <Card title="When you play best" icon={CalendarDays} note="Your score by weekday and hour. Cells need 3+ games to be coloured.">
+      <Card title="When you play best" note="Your score by weekday and hour. A cell needs 3 or more games to get a colour.">
         <ScoreHeatmap grid={o.byWeekdayHour} dark={dark} />
       </Card>
 
-      <div className="grid gap-5 md:grid-cols-2">
-        <Card title="Vs opponent rating" icon={Swords}>
+      <div className="grid gap-x-10 gap-y-10 md:grid-cols-2">
+        <Card title="Against stronger and weaker players" note="By the opponent's rating minus yours">
           <div className="space-y-3">
             {o.byOppDiff.map((b) => (
               <WdlRow key={b.label} label={b.label} w={b.wdl} />
             ))}
           </div>
         </Card>
-        <Card title="By game length" icon={Ruler}>
+        <Card title="By game length" note="Number of moves">
           <div className="space-y-3">
             {o.byLength.map((b) => (
               <WdlRow key={b.label} label={b.label} w={b.wdl} />
             ))}
           </div>
         </Card>
-        <Card title="How your games end" icon={Flag}>
-          <div className="grid grid-cols-2 gap-5 text-sm">
+        <Card title="How your games end">
+          <div className="grid grid-cols-2 gap-8 text-sm">
             <TermList title="Wins" m={o.terminations.wins} tone="win" />
             <TermList title="Losses" m={o.terminations.losses} tone="loss" />
           </div>
         </Card>
-        <Card title="Time management" icon={Timer} note="Average seconds per move (with increment), from clock data">
+        <Card title="Time per move" note="Average seconds per move by stage of the game, increment included">
           <ResponsiveContainer width="100%" height={180}>
             <BarChart data={time.perMove} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
               <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
@@ -305,19 +274,18 @@ function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analys
                   ) : null
                 }
               />
-              <Bar dataKey="seconds" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={24} />
+              <Bar dataKey="seconds" fill="var(--series-1)" radius={[2, 2, 0, 0]} maxBarSize={24} />
             </BarChart>
           </ResponsiveContainer>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-500">
-            <span className="flex items-center gap-1.5">
-              <Clock size={14} aria-hidden /> Lost on time: <b className="text-stone-900 dark:text-stone-100">{time.timeouts}</b>
-            </span>
+          <p className="mt-2 text-sm text-stone-500">
+            Lost on time <b className="text-stone-900 dark:text-stone-100">{time.timeouts}</b> {time.timeouts === 1 ? 'time' : 'times'}
             {mistakes.analysed > 0 && (
-              <span className="flex items-center gap-1.5">
-                <Zap size={14} aria-hidden /> Blunders under 30s: <b className="text-stone-900 dark:text-stone-100">{mistakes.lowClockBlunders}</b>
-              </span>
+              <>
+                , and <b className="text-stone-900 dark:text-stone-100">{mistakes.lowClockBlunders}</b> blunders with under 30 seconds left
+              </>
             )}
-          </div>
+            .
+          </p>
         </Card>
       </div>
     </div>
@@ -334,16 +302,15 @@ function OpeningsSection({ openings, games }: { openings: OpeningRow[]; games: G
     loadBook().then(() => setBookReady(true))
   }, [])
   return (
-    <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-2">
+    <div className="space-y-10">
+      <div className="grid gap-x-10 gap-y-10 lg:grid-cols-2">
         {(['white', 'black'] as const).map((color) => (
           <Card
             key={color}
-            icon={BookOpen}
             title={`Openings as ${color === 'white' ? 'White' : 'Black'}`}
             action={
               <button className="text-xs text-accent hover:underline" onClick={() => setExplore({ color })}>
-                Explore your moves →
+                Move explorer
               </button>
             }
           >
@@ -405,14 +372,7 @@ function OpeningTable(props: {
               </td>
               <td className="py-1.5 text-right tabular-nums">{score(r.wdl).toFixed(0)}%</td>
               <td className="py-1.5 text-right tabular-nums text-stone-500">
-                {r.accuracy ? (
-                  <span className="inline-flex items-center gap-1">
-                    {r.accuracy.toFixed(0)}
-                    <ClassIcon cls={phaseGrade(r.accuracy)} size={14} />
-                  </span>
-                ) : (
-                  '–'
-                )}
+                {r.accuracy ? r.accuracy.toFixed(0) : '–'}
               </td>
             </tr>
             {open === r.name && (
@@ -521,7 +481,6 @@ function ReviewInsights({ games, mistakes }: { games: GameRecord[]; mistakes: Re
   return (
     <Card
       title="Mistakes & accuracy"
-      icon={Target}
       note={`From ${mistakes.analysed} reviewed game${mistakes.analysed === 1 ? '' : 's'} of ${games.length}. Reviews run in your browser.`}
       action={
         running ? (
@@ -547,53 +506,53 @@ function ReviewInsights({ games, mistakes }: { games: GameRecord[]; mistakes: Re
         <Empty>Review some games to see where you lose points.</Empty>
       ) : (
         <div className="space-y-5">
-          <div className="space-y-4">
-            {mistakes.analysed > 0 && (
-              <>
-                <div className="grid grid-cols-4 gap-2">
+          {mistakes.analysed > 0 && (
+            <>
+              <div>
+                <div className="mb-1 text-xs text-stone-500">Per game</div>
+                <div className="grid grid-cols-4 gap-3">
                   {(['inaccuracy', 'mistake', 'miss', 'blunder'] as const).map((c) => (
-                    <div key={c} className="rounded-lg bg-black/[0.03] p-2 text-center dark:bg-white/[0.04]">
-                      <div className="flex justify-center">
-                        <ClassIcon cls={c} size={20} />
-                      </div>
-                      <div className="mt-1 text-lg font-bold tabular-nums">{mistakes.perGame[c].toFixed(1)}</div>
-                      <div className="text-[11px] capitalize text-stone-500">{c === 'miss' ? 'misses' : c === 'inaccuracy' ? 'inaccuracies' : `${c}s`} / game</div>
+                    <div key={c} className="border-t-2 pt-1" style={{ borderColor: `var(--color-${c})` }}>
+                      <div className="text-xl font-semibold tabular-nums">{mistakes.perGame[c].toFixed(1)}</div>
+                      <div className="text-xs capitalize text-stone-500">{c === 'miss' ? 'misses' : c === 'inaccuracy' ? 'inaccuracies' : `${c}s`}</div>
                     </div>
                   ))}
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {PHASES.map((p) => {
-                    const acc = mistakes.phaseAccuracy[p]
+              </div>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-stone-500">
+                    <th className="pb-1 font-normal">Phase</th>
+                    <th className="pb-1 text-right font-normal" title="Average move accuracy in this phase">
+                      Accuracy
+                    </th>
+                    <th className="pb-1 pl-4 font-normal" colSpan={2}>
+                      Mistakes + blunders per 100 moves
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mistakes.byPhase.map((p) => {
+                    const acc = mistakes.phaseAccuracy[p.phase.toLowerCase() as (typeof PHASES)[number]]
+                    const rate = p.moves ? ((p.blunders + p.mistakes) / p.moves) * 100 : 0
+                    const max = Math.max(...mistakes.byPhase.map((x) => (x.moves ? ((x.blunders + x.mistakes) / x.moves) * 100 : 0)), 1)
                     return (
-                      <div key={p} className="flex flex-col items-center gap-1 rounded-lg bg-black/[0.03] p-2 dark:bg-white/[0.04]" title="Average move accuracy in this phase">
-                        {acc === null ? <span className="h-6 text-stone-500">–</span> : <ClassIcon cls={phaseGrade(acc)} size={24} />}
-                        <div className="text-sm font-bold tabular-nums">{acc === null ? '–' : `${acc.toFixed(0)}%`}</div>
-                        <div className="text-[11px] capitalize text-stone-500">{p}</div>
-                      </div>
+                      <tr key={p.phase} className="border-t border-black/5 dark:border-white/5" title={`${p.blunders} blunders, ${p.mistakes} mistakes in ${p.moves} moves`}>
+                        <td className="py-1.5">{p.phase}</td>
+                        <td className="py-1.5 text-right tabular-nums">{acc == null ? '–' : `${acc.toFixed(0)}%`}</td>
+                        <td className="w-full py-1.5 pl-4">
+                          <div className="h-2 bg-black/5 dark:bg-white/5">
+                            <div className="h-full bg-[var(--series-1)]" style={{ width: `${(rate / max) * 100}%` }} />
+                          </div>
+                        </td>
+                        <td className="py-1.5 pl-2 text-right tabular-nums">{rate.toFixed(1)}</td>
+                      </tr>
                     )
                   })}
-                </div>
-                <div>
-                  <div className="mb-1 text-xs font-medium text-stone-500">Mistakes + blunders per 100 moves, by phase</div>
-                  <div className="space-y-2">
-                    {mistakes.byPhase.map((p) => {
-                      const rate = p.moves ? ((p.blunders + p.mistakes) / p.moves) * 100 : 0
-                      const max = Math.max(...mistakes.byPhase.map((x) => (x.moves ? ((x.blunders + x.mistakes) / x.moves) * 100 : 0)), 1)
-                      return (
-                        <div key={p.phase} className="grid grid-cols-[6rem_1fr_3rem] items-center gap-2 text-sm" title={`${p.blunders} blunders, ${p.mistakes} mistakes in ${p.moves} moves`}>
-                          <span>{p.phase}</span>
-                          <div className="h-3 rounded-r bg-black/5 dark:bg-white/5">
-                            <div className="h-full rounded-r bg-[var(--series-1)]" style={{ width: `${(rate / max) * 100}%` }} />
-                          </div>
-                          <span className="text-right tabular-nums">{rate.toFixed(1)}</span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+                </tbody>
+              </table>
+            </>
+          )}
           <div>
             <div className="mb-1 text-xs font-medium text-stone-500">Accuracy per game</div>
             {mistakes.accuracyTrend.length < 2 ? (
@@ -622,7 +581,7 @@ function ReviewInsights({ games, mistakes }: { games: GameRecord[]; mistakes: Re
                       ) : null
                     }
                   />
-                  <Line type="monotone" dataKey="accuracy" stroke="var(--series-1)" strokeWidth={2} dot={{ r: 2 }} activeDot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="accuracy" stroke="var(--series-1)" strokeWidth={1.5} dot={{ r: 1.5 }} activeDot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             )}

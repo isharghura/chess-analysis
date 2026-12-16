@@ -47,7 +47,7 @@ export default function Home() {
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Free game review for everyone</h1>
         <p className="text-stone-500">
           Import your games from chess.com or lichess, see where you went wrong, and train on your own mistakes. Runs Stockfish in your
-          browser — nothing to install, nothing to pay.
+          browser. Nothing to install, nothing to pay.
         </p>
       </div>
 

@@ -92,7 +92,7 @@ function Header() {
                 `${n.tab ? 'hidden md:flex' : 'flex'} h-10 min-w-10 items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium md:h-auto md:py-1.5 ${isActive ? 'bg-black/5 dark:bg-white/10' : 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-100'}`
               }
             >
-              <n.icon className="h-5 w-5 md:h-[15px] md:w-[15px]" aria-hidden />
+              <n.icon className="h-5 w-5 md:hidden" aria-hidden />
               <span className="hidden md:inline">{n.label}</span>
             </NavLink>
           ))}

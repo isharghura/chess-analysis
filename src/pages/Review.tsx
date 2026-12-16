@@ -20,7 +20,7 @@ import { CoachPanel } from '../components/CoachPanel'
 import { checkAchievementsSoon } from '../achievements/store'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
 import { gamePrompt } from '../coach/prompt'
-import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, GraduationCap, type LucideIcon } from 'lucide-react'
+import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { getEngine, useLiveAnalysis } from '../engine/manager'
 import type { PositionEval } from '../engine/types'
@@ -456,7 +456,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
               onClick={() => setTab(t)}
               className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-accent' : 'text-stone-500'}`}
             >
-              {t === 'coach' && <GraduationCap size={15} aria-hidden />}
               {t === 'review' ? 'Game Review' : t === 'moves' ? 'Moves' : 'Coach'}
             </button>
           ))}
@@ -797,7 +796,7 @@ function RetryPanel(props: {
           {colorName(target.color)}.
         </div>
       )}
-      {state === 'wrong' && <div className="text-sm font-semibold text-[#ca3431]">Not quite — try again.</div>}
+      {state === 'wrong' && <div className="text-sm font-semibold text-[#ca3431]">Not quite. Try again.</div>}
       {state === 'right' && <div className="text-sm font-semibold text-[#81b64c]">Correct! {target.bestSan} was the move.</div>}
       {state === 'shown' && (
         <div className="text-sm">

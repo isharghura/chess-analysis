@@ -62,37 +62,16 @@ export function WdlLegend({ w }: { w: Wdl }) {
   )
 }
 
-/** Last results as lettered squares, oldest first. */
+/** Last results as coloured letters, oldest first. */
 export function ResultStrip({ results }: { results: ('win' | 'draw' | 'loss')[] }) {
   return (
-    <div className="flex flex-wrap gap-[3px]" aria-label={`Last ${results.length} results`}>
+    <span className="font-mono text-[11px] font-semibold tracking-[0.15em]" aria-label={`Last ${results.length} results`}>
       {results.map((r, i) => (
-        <span
-          key={i}
-          className="flex h-4 w-4 items-center justify-center rounded-[4px] text-[9px] font-bold text-white"
-          style={{ background: `var(--${r})` }}
-          title={r}
-        >
+        <span key={i} style={{ color: `var(--${r})` }} title={r}>
           {r[0].toUpperCase()}
         </span>
       ))}
-    </div>
-  )
-}
-
-/** A tiny line of the most recent values, with the last point marked. */
-export function Sparkline({ values, width = 120, height = 32 }: { values: number[]; width?: number; height?: number }) {
-  if (values.length < 2) return null
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const span = max - min || 1
-  const pts = values.map((v, i) => [4 + (i / (values.length - 1)) * (width - 8), 4 + (1 - (v - min) / span) * (height - 8)])
-  const last = pts[pts.length - 1]
-  return (
-    <svg width={width} height={height} aria-hidden>
-      <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r="4" fill="var(--series-1)" stroke="var(--card-surface)" strokeWidth="2" />
-    </svg>
+    </span>
   )
 }
 

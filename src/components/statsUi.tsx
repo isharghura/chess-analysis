@@ -1,22 +1,17 @@
-import type { LucideIcon } from 'lucide-react'
 import type React from 'react'
-import { terminationIcon } from './icons'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { score, total, type Wdl } from '../stats/compute'
 
 // Small building blocks shared by the Stats and Compare pages.
 
 
-export function Card(props: { title: string; icon?: LucideIcon; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
-  const Icon = props.icon
+/** A titled section of a stats page: a rule and a heading, not a box. */
+export function Card(props: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="card p-4">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+    <section className="border-t border-black/10 pt-3 dark:border-white/10">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div>
-          <h2 className="flex items-center gap-2 font-semibold">
-            {Icon && <Icon size={16} className="text-stone-500" aria-hidden />}
-            {props.title}
-          </h2>
+          <h2 className="font-semibold">{props.title}</h2>
           {props.note && <p className="text-xs text-stone-500">{props.note}</p>}
         </div>
         {props.action}
@@ -26,24 +21,13 @@ export function Card(props: { title: string; icon?: LucideIcon; note?: string; a
   )
 }
 
-export function Tile(props: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: LucideIcon; accent?: string; visual?: React.ReactNode }) {
-  const Icon = props.icon
+/** One headline number with a small label above and an optional line below. */
+export function Figure(props: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
-    <div className="card flex items-center gap-3 p-3 sm:p-4">
-      {Icon && (
-        <div
-          className="hidden h-10 w-10 shrink-0 sm:flex items-center justify-center rounded-xl"
-          style={{ background: `color-mix(in srgb, ${props.accent ?? 'var(--series-1)'} 16%, transparent)`, color: props.accent ?? 'var(--series-1)' }}
-        >
-          <Icon size={20} aria-hidden />
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="text-xs capitalize text-stone-500">{props.label}</div>
-        <div className="text-2xl font-bold tabular-nums">{props.value}</div>
-        {props.sub && <div className="text-xs text-stone-500">{props.sub}</div>}
-      </div>
-      {props.visual && <div className="hidden shrink-0 sm:block">{props.visual}</div>}
+    <div className="min-w-0">
+      <div className="text-xs text-stone-500">{props.label}</div>
+      <div className="font-display text-3xl font-semibold tabular-nums">{props.value}</div>
+      {props.sub && <div className="mt-0.5 text-xs text-stone-500">{props.sub}</div>}
     </div>
   )
 }
@@ -88,7 +72,7 @@ export function WdlRow({ label, w }: { label: React.ReactNode; w: Wdl }) {
   )
 }
 
-/** How games end, as icon rows with bars (share of the column's games). */
+/** How games end, as rows with bars (share of the column's games). */
 export function TermList({ title, m, tone }: { title: string; m: Map<string, number>; tone: 'win' | 'loss' }) {
   const entries = [...m.entries()].sort((a, b) => b[1] - a[1])
   const sum = entries.reduce((s, [, n]) => s + n, 0) || 1
@@ -97,25 +81,15 @@ export function TermList({ title, m, tone }: { title: string; m: Map<string, num
       <div className="mb-2 text-xs font-medium text-stone-500">{title}</div>
       {entries.length === 0 && <div className="text-stone-500">—</div>}
       <div className="space-y-2">
-        {entries.slice(0, 6).map(([k, n]) => {
-          const Icon = terminationIcon(k)
-          return (
-            <div key={k} className="grid grid-cols-[1.25rem_1fr_auto] items-center gap-2" title={`${n} games (${((n / sum) * 100).toFixed(0)}%)`}>
-              <Icon size={15} className="text-stone-500" aria-hidden />
-              <div>
-                <div className="flex justify-between text-xs">
-                  <span className="capitalize">{k}</span>
-                </div>
-                <div className="mt-0.5 h-1.5 rounded-full bg-black/5 dark:bg-white/5">
-                  <div className="h-full rounded-full" style={{ width: `${(n / sum) * 100}%`, background: `var(--${tone})` }} />
-                </div>
-              </div>
-              <span className="w-12 text-right text-xs tabular-nums text-stone-500">
-                {((n / sum) * 100).toFixed(0)}%
-              </span>
+        {entries.slice(0, 6).map(([k, n]) => (
+          <div key={k} className="grid grid-cols-[1fr_auto] items-end gap-x-2" title={`${n} games (${((n / sum) * 100).toFixed(0)}%)`}>
+            <span className="text-xs capitalize">{k}</span>
+            <span className="text-xs tabular-nums text-stone-500">{((n / sum) * 100).toFixed(0)}%</span>
+            <div className="col-span-2 mt-0.5 h-1 bg-black/5 dark:bg-white/5">
+              <div className="h-full" style={{ width: `${(n / sum) * 100}%`, background: `var(--${tone})` }} />
             </div>
-          )
-        })}
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -139,7 +113,7 @@ export function ScoreBars({ data }: { data: { label: string; w: Wdl }[] }) {
             ) : null
           }
         />
-        <Bar dataKey="score" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar dataKey="score" fill="var(--series-1)" radius={[2, 2, 0, 0]} maxBarSize={28} />
       </BarChart>
     </ResponsiveContainer>
   )

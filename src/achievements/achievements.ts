@@ -6,36 +6,14 @@ import { parseClocks, sanTokens } from '../import/pgn'
 // worked out from the database each time, so nothing extra is stored except
 // which badges you have already been told about.
 
-export type AchievementIcon =
-  | 'sparkles'
-  | 'gem'
-  | 'shield'
-  | 'target'
-  | 'comeback'
-  | 'giant'
-  | 'flame'
-  | 'rocket'
-  | 'hundred'
-  | 'mountain'
-  | 'crown'
-  | 'timer'
-  | 'book'
-  | 'scale'
-  | 'search'
-  | 'horse'
-  | 'ghost'
-  | 'puzzle'
-  | 'zap'
-  | 'bot'
-  | 'moon'
-
 export type Tier = 'bronze' | 'silver' | 'gold'
 
 export interface Achievement {
   id: string
   name: string
   description: string
-  icon: AchievementIcon
+  /** A bit of chess notation shown on the badge, like `!!` or `=N`. */
+  mark: string
   tier: Tier
   unlocked: boolean
   /** When it was first earned (the game's date, or the puzzle attempt). */
@@ -57,33 +35,33 @@ interface Def {
   id: string
   name: string
   description: string
-  icon: AchievementIcon
+  mark: string
   tier: Tier
   goal?: number
 }
 
 const DEFS: Def[] = [
-  { id: 'first-brilliant', name: 'Brilliant!', description: 'Play a brilliant move', icon: 'sparkles', tier: 'bronze' },
-  { id: 'brilliant-10', name: 'Genius at work', description: 'Play 10 brilliant moves', icon: 'gem', tier: 'gold', goal: 10 },
-  { id: 'clean-sheet', name: 'Clean sheet', description: 'Win a game of 20+ moves with no mistakes or blunders', icon: 'shield', tier: 'silver' },
-  { id: 'surgeon', name: 'Surgeon', description: '90%+ accuracy in a game of 20+ moves', icon: 'target', tier: 'silver' },
-  { id: 'comeback', name: 'Comeback kid', description: 'Win a game you were losing badly', icon: 'comeback', tier: 'gold' },
-  { id: 'giant-slayer', name: 'Giant slayer', description: 'Beat someone rated 200+ above you', icon: 'giant', tier: 'silver' },
-  { id: 'streak-5', name: 'On fire', description: 'Win 5 games in a row', icon: 'flame', tier: 'bronze', goal: 5 },
-  { id: 'streak-10', name: 'Unstoppable', description: 'Win 10 games in a row', icon: 'rocket', tier: 'gold', goal: 10 },
-  { id: 'games-100', name: 'Centurion', description: 'Play 100 games', icon: 'hundred', tier: 'bronze', goal: 100 },
-  { id: 'games-1000', name: 'Marathoner', description: 'Play 1,000 games', icon: 'mountain', tier: 'gold', goal: 1000 },
-  { id: 'quick-mate', name: 'Quick kill', description: 'Checkmate in 15 moves or fewer', icon: 'crown', tier: 'bronze' },
-  { id: 'photo-finish', name: 'Photo finish', description: 'Win with under 5 seconds on your clock', icon: 'timer', tier: 'silver' },
-  { id: 'theorist', name: 'Theorist', description: 'Play 10 book moves in one game', icon: 'book', tier: 'bronze' },
-  { id: 'both-sides', name: 'Both sides', description: 'Win 10 games as White and 10 as Black', icon: 'scale', tier: 'bronze', goal: 10 },
-  { id: 'self-critic', name: 'Self-critic', description: 'Review 25 of your games', icon: 'search', tier: 'bronze', goal: 25 },
-  { id: 'knight-rider', name: 'Knight rider', description: 'Promote a pawn to a knight', icon: 'horse', tier: 'silver' },
-  { id: 'holy-hell', name: 'Holy hell', description: 'Capture en passant (in a reviewed game)', icon: 'ghost', tier: 'bronze' },
-  { id: 'puzzles-25', name: 'Puzzle solver', description: 'Solve 25 puzzles', icon: 'puzzle', tier: 'bronze', goal: 25 },
-  { id: 'puzzle-streak-10', name: 'In the zone', description: 'Solve 10 puzzles in a row', icon: 'zap', tier: 'silver', goal: 10 },
-  { id: 'bot-slayer', name: 'Human after all', description: 'Beat the Maia bot at 1800 or higher', icon: 'bot', tier: 'silver' },
-  { id: 'night-owl', name: 'Night owl', description: 'Win a game between midnight and 5am', icon: 'moon', tier: 'bronze' },
+  { id: 'first-brilliant', name: 'Brilliant!', description: 'Play a brilliant move', mark: '!!', tier: 'bronze' },
+  { id: 'brilliant-10', name: 'Genius at work', description: 'Play 10 brilliant moves', mark: '10!!', tier: 'gold', goal: 10 },
+  { id: 'clean-sheet', name: 'Clean sheet', description: 'Win a game of 20+ moves with no mistakes or blunders', mark: '0?', tier: 'silver' },
+  { id: 'surgeon', name: 'Surgeon', description: '90%+ accuracy in a game of 20+ moves', mark: '90%', tier: 'silver' },
+  { id: 'comeback', name: 'Comeback kid', description: 'Win a game you were losing badly', mark: '−+', tier: 'gold' },
+  { id: 'giant-slayer', name: 'Giant slayer', description: 'Beat someone rated 200+ above you', mark: '+200', tier: 'silver' },
+  { id: 'streak-5', name: 'On fire', description: 'Win 5 games in a row', mark: '×5', tier: 'bronze', goal: 5 },
+  { id: 'streak-10', name: 'Unstoppable', description: 'Win 10 games in a row', mark: '×10', tier: 'gold', goal: 10 },
+  { id: 'games-100', name: 'Centurion', description: 'Play 100 games', mark: '100', tier: 'bronze', goal: 100 },
+  { id: 'games-1000', name: 'Marathoner', description: 'Play 1,000 games', mark: '1000', tier: 'gold', goal: 1000 },
+  { id: 'quick-mate', name: 'Quick kill', description: 'Checkmate in 15 moves or fewer', mark: '#15', tier: 'bronze' },
+  { id: 'photo-finish', name: 'Photo finish', description: 'Win with under 5 seconds on your clock', mark: '0:05', tier: 'silver' },
+  { id: 'theorist', name: 'Theorist', description: 'Play 10 book moves in one game', mark: '1.e4', tier: 'bronze' },
+  { id: 'both-sides', name: 'Both sides', description: 'Win 10 games as White and 10 as Black', mark: 'W+B', tier: 'bronze', goal: 10 },
+  { id: 'self-critic', name: 'Self-critic', description: 'Review 25 of your games', mark: '?!', tier: 'bronze', goal: 25 },
+  { id: 'knight-rider', name: 'Knight rider', description: 'Promote a pawn to a knight', mark: '=N', tier: 'silver' },
+  { id: 'holy-hell', name: 'Holy hell', description: 'Capture en passant (in a reviewed game)', mark: 'e.p.', tier: 'bronze' },
+  { id: 'puzzles-25', name: 'Puzzle solver', description: 'Solve 25 puzzles', mark: '25', tier: 'bronze', goal: 25 },
+  { id: 'puzzle-streak-10', name: 'In the zone', description: 'Solve 10 puzzles in a row', mark: '10/10', tier: 'silver', goal: 10 },
+  { id: 'bot-slayer', name: 'Human after all', description: 'Beat the Maia bot at 1800 or higher', mark: '1800', tier: 'silver' },
+  { id: 'night-owl', name: 'Night owl', description: 'Win a game between midnight and 5am', mark: '2am', tier: 'bronze' },
 ]
 
 export const ACHIEVEMENT_COUNT = DEFS.length
@@ -194,7 +172,7 @@ export function computeAchievements(input: AchievementInput): Achievement[] {
       id: d.id,
       name: d.name,
       description: d.description,
-      icon: d.icon,
+      mark: d.mark,
       tier: d.tier,
       unlocked: !!h,
       at: h?.at,
