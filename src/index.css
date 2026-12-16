@@ -205,6 +205,16 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   display: none;
 }
 
+/* Taps on controls: no double-tap zoom (quick taps on ▶ zoomed the page on iOS) and no grey flash. */
+button,
+a,
+label,
+select,
+[role='button'] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* iOS Safari zooms the page into any focused field under 16px. Unlayered, so it beats text-xs/text-sm. */
 @media (pointer: coarse) {
   input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),

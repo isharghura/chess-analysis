@@ -227,7 +227,7 @@ export default function PlayPage() {
 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_380px] lg:p-5">
-      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100vh - 150px))' }}>
+      <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100dvh - 150px))' }}>
         <Bar
           icon={<Bot size={16} />}
           name={`Maia bot`}
@@ -277,12 +277,7 @@ export default function PlayPage() {
                       <Undo2 size={15} /> Take back
                     </button>
                   )}
-                  <button
-                    className="btn-ghost flex flex-1 items-center justify-center gap-1.5"
-                    onClick={() => finish(game, { result: game.userColor === 'white' ? '0-1' : '1-0', termination: 'resignation' })}
-                  >
-                    <Flag size={15} /> Resign
-                  </button>
+                  <ResignButton onResign={() => finish(game, { result: game.userColor === 'white' ? '0-1' : '1-0', termination: 'resignation' })} />
                 </>
               )}
             </div>
@@ -388,6 +383,24 @@ function SetupPanel(props: { setup: Setup; onChange: (s: Setup) => void; onStart
       </button>
       <p className="text-xs text-stone-500">Games are saved to your game list, so you can review them. They don’t count toward your stats.</p>
     </>
+  )
+}
+
+/** Two taps to resign: on a phone it sits right where a stray thumb lands. */
+function ResignButton({ onResign }: { onResign: () => void }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 3000)
+    return () => clearTimeout(t)
+  }, [armed])
+  return (
+    <button
+      className={`btn-ghost flex flex-1 items-center justify-center gap-1.5 ${armed ? 'bg-[var(--loss)]! text-white' : ''}`}
+      onClick={() => (armed ? onResign() : setArmed(true))}
+    >
+      <Flag size={15} /> {armed ? 'Really resign?' : 'Resign'}
+    </button>
   )
 }
 

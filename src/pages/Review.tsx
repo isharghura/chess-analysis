@@ -18,7 +18,7 @@ import { moveQuip } from '../lib/quips'
 import { CoachPanel } from '../components/CoachPanel'
 import { checkAchievementsSoon } from '../achievements/store'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
-import { GraduationCap } from 'lucide-react'
+import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, GraduationCap, type LucideIcon } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { getEngine, useLiveAnalysis } from '../engine/manager'
 import type { PositionEval } from '../engine/types'
@@ -86,7 +86,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const [partial, setPartial] = useState<PositionEval[]>([])
   const [error, setError] = useState<string | null>(null)
   const [liveOn, setLiveOn] = useState(true)
-  const [hoverHuman, setHoverHuman] = useState<string | null>(null)
+  const [humanPick, setHumanPick] = useState<{ fen: string; uci: string } | null>(null)
   const [tab, setTab] = useState<'review' | 'moves' | 'coach'>('review')
   const [retry, setRetry] = useState<{ queue: number[]; idx: number; state: 'ask' | 'wrong' | 'right' | 'shown' } | null>(null)
   const abort = useRef<AbortController | null>(null)
@@ -336,6 +336,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const shapes: DrawShape[] = []
   const highlights = new Map<string, string>()
   const showHuman = settings.humanMoves && retry === null
+  // The arrow belongs to the position it was picked in; stepping on drops it.
+  const hoverHuman = humanPick?.fen === fen ? humanPick.uci : null
   if (showHuman && hoverHuman) {
     const h = parseUci(hoverHuman)
     shapes.push({ orig: h.from as Key, dest: h.to as Key, brush: 'human' })
@@ -404,11 +406,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         </div>
         <PlayerBar game={game} color={bottomPlayer} clock={clockAt(bottomPlayer)} accuracy={summary?.accuracy[colorName(bottomPlayer)]} />
         <div className="mt-3 flex items-center justify-center gap-1">
-          <NavButton label="⏮" title="Start (↑)" onClick={() => goto(0)} />
-          <NavButton label="◀" title="Back (←)" onClick={() => step(-1)} />
-          <NavButton label="▶" title="Forward (→)" onClick={() => step(1)} />
-          <NavButton label="⏭" title="End (↓)" onClick={() => goto(n)} />
-          <NavButton label="⇅" title="Flip board (f)" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} />
+          <NavButton icon={ChevronsLeft} title="Start (↑)" onClick={() => goto(0)} />
+          <NavButton icon={ChevronLeft} title="Back (←)" onClick={() => step(-1)} repeat />
+          <NavButton icon={ChevronRight} title="Forward (→)" onClick={() => step(1)} repeat />
+          <NavButton icon={ChevronsRight} title="End (↓)" onClick={() => goto(n)} />
+          <NavButton icon={ArrowUpDown} title="Flip board (f)" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} />
         </div>
         {/* On a phone the panel is below the fold: keep the verdict on the move next to the board. */}
         {review && !(retry && retryTarget) && (
@@ -593,7 +595,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                       }
                     : undefined
                 }
-                onHover={setHoverHuman}
+                selected={hoverHuman}
+                onHover={(uci) => setHumanPick(uci ? { fen, uci } : null)}
               />
             </div>
           )}
@@ -605,10 +608,45 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   )
 }
 
-function NavButton(props: { label: string; title: string; onClick: () => void }) {
+/** With `repeat`, holding the button keeps stepping (after a short pause), like holding an arrow key. */
+function NavButton(props: { icon: LucideIcon; title: string; onClick: () => void; repeat?: boolean }) {
+  const onClick = useRef(props.onClick)
+  useEffect(() => {
+    onClick.current = props.onClick
+  })
+  const timer = useRef<{ delay?: ReturnType<typeof setTimeout>; tick?: ReturnType<typeof setInterval>; fired: boolean }>({ fired: false })
+  const stop = () => {
+    clearTimeout(timer.current.delay)
+    clearInterval(timer.current.tick)
+  }
+  useEffect(() => stop, [])
+  const Icon = props.icon
   return (
-    <button className="btn-ghost h-11 flex-1 text-lg sm:h-10 sm:w-14 sm:flex-none" title={props.title} onClick={props.onClick}>
-      {props.label}
+    <button
+      className="btn-ghost h-11 flex-1 select-none sm:h-10 sm:w-14 sm:flex-none"
+      title={props.title}
+      aria-label={props.title}
+      onPointerDown={(e) => {
+        if (!props.repeat || e.button !== 0) return
+        stop()
+        timer.current.fired = false
+        timer.current.delay = setTimeout(() => {
+          timer.current.fired = true
+          onClick.current()
+          timer.current.tick = setInterval(() => onClick.current(), 110)
+        }, 350)
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => props.repeat && e.preventDefault()}
+      onClick={() => {
+        // A hold already stepped; the click that ends it shouldn't step once more.
+        if (timer.current.fired) timer.current.fired = false
+        else props.onClick()
+      }}
+    >
+      <Icon size={22} aria-hidden />
     </button>
   )
 }
@@ -668,6 +706,15 @@ function ShareButton(props: { game: GameRecord; analysis: AnalysisRecord | null;
       orientation: props.orientation,
     })
     const url = shareUrl(window.location.origin, fragment)
+    // Phones: the system share sheet (Messages, WhatsApp, …). Desktop browsers mostly fall through to the copy box.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share({ url, title: `${game.white.name} vs ${game.black.name} · Eloholic review` })
+        return
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+      }
+    }
     let copied = false
     try {
       await navigator.clipboard.writeText(url)
@@ -683,7 +730,7 @@ function ShareButton(props: { game: GameRecord; analysis: AnalysisRecord | null;
         Share
       </button>
       {link && (
-        <div className="absolute right-2 top-full z-20 mt-1 w-80 space-y-2 rounded-lg bg-white p-3 text-sm shadow-lg ring-1 ring-black/10 dark:bg-[#2b2926] dark:ring-white/10">
+        <div className="absolute right-2 top-full z-20 mt-1 w-[min(20rem,calc(100vw-1.5rem))] space-y-2 rounded-lg bg-white p-3 text-sm shadow-lg ring-1 ring-black/10 dark:bg-[#2b2926] dark:ring-white/10">
           <div className="flex items-center justify-between">
             <span className="font-semibold">{link.copied ? 'Link copied' : 'Share link'}</span>
             <button className="text-stone-500" onClick={() => setLink(null)} aria-label="Close">

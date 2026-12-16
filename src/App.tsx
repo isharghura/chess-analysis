@@ -115,6 +115,8 @@ export default function App() {
   useEffect(() => applyBoardStyle(boardTheme, pieceSet), [boardTheme, pieceSet])
   useEffect(() => {
     document.documentElement.classList.toggle('dark', uiTheme === 'dark')
+    // The phone's status bar and browser chrome follow the page background.
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', uiTheme === 'dark' ? '#1f1e1c' : '#f5f5f4')
   }, [uiTheme])
   useEffect(() => {
     // Browsers keep audio suspended until the first gesture; unlock it there so the first move isn't silent.
