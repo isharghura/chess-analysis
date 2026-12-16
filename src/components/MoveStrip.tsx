@@ -1,0 +1,55 @@
+import { useEffect, useRef } from 'react'
+import type { MoveClass, MoveReview } from '../analysis/types'
+import { centerWithinX } from '../lib/scroll'
+import { ClassIcon } from './ClassIcon'
+import { CLASS_META } from './classMeta'
+
+/** Moves worth flagging in a one-line strip; the rest stay plain so the notable ones stand out. */
+const FLAGGED = new Set<MoveClass>(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'])
+
+/**
+ * The game as one scrolling line of moves, for phones, where the full move list is below the fold.
+ * Follows the current move; tap a move to jump to it. Swipes on it scroll it rather than step the board.
+ */
+export function MoveStrip(props: {
+  sans: string[]
+  reviews?: MoveReview[]
+  ply: number
+  startsWithBlack?: boolean
+  onSelect: (ply: number) => void
+}) {
+  const { sans, reviews, ply } = props
+  const box = useRef<HTMLDivElement>(null)
+  const active = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (ply === 0) box.current?.scrollTo({ left: 0 })
+    else centerWithinX(active.current)
+  }, [ply])
+
+  const offset = props.startsWithBlack ? 1 : 0
+  return (
+    <div ref={box} data-no-swipe className="no-scrollbar flex items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 font-mono text-[13px]">
+      {sans.map((san, i) => {
+        const p = i + 1
+        const idx = i + offset
+        const r = reviews?.[i]
+        const flagged = r && FLAGGED.has(r.cls)
+        const number = idx % 2 === 0 ? `${idx / 2 + 1}.` : i === 0 ? `${Math.floor(idx / 2) + 1}…` : null
+        return (
+          <span key={p} className="flex shrink-0 items-center">
+            {number && <span className="pl-1.5 pr-0.5 text-stone-400">{number}</span>}
+            <button
+              ref={p === ply ? active : undefined}
+              onClick={() => props.onSelect(p)}
+              className={`flex h-8 items-center gap-1 rounded px-1.5 ${p === ply ? 'bg-accent/25 font-semibold' : ''}`}
+              style={flagged ? { color: CLASS_META[r.cls].color } : undefined}
+            >
+              {flagged && <ClassIcon cls={r.cls} size={14} />}
+              {san}
+            </button>
+          </span>
+        )
+      })}
+    </div>
+  )
+}

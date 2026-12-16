@@ -9,7 +9,8 @@ export function swipeDirection(dx: number, dy: number, ms: number): 'left' | 'ri
 /**
  * Calls `onSwipe` for one-finger horizontal swipes inside `ref`.
  * Touches the board claims (chessground calls preventDefault when a touch lands on or next to a piece,
- * or while a piece is selected) are left alone, so dragging pieces still works.
+ * or while a piece is selected) are left alone, so dragging pieces still works, and so are touches inside
+ * anything marked `data-no-swipe` (a strip that scrolls sideways itself).
  */
 export function useSwipe(ref: RefObject<HTMLElement | null>, onSwipe: (dir: 'left' | 'right') => void) {
   const cb = useRef(onSwipe)
@@ -21,7 +22,8 @@ export function useSwipe(ref: RefObject<HTMLElement | null>, onSwipe: (dir: 'lef
     if (!el) return
     let start: { x: number; y: number; t: number } | null = null
     const onStart = (e: TouchEvent) => {
-      start = e.touches.length === 1 && !e.defaultPrevented ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp } : null
+      const own = e.target instanceof Element && e.target.closest('[data-no-swipe]')
+      start = e.touches.length === 1 && !e.defaultPrevented && !own ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp } : null
     }
     const onEnd = (e: TouchEvent) => {
       if (!start || e.changedTouches.length !== 1) return

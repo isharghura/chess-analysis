@@ -12,6 +12,7 @@ import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
 import { HumanMoves } from '../components/HumanMoves'
 import { MoveList } from '../components/MoveList'
+import { MoveStrip } from '../components/MoveStrip'
 import { ReviewSummary } from '../components/ReviewSummary'
 import { LoadingQuip } from '../components/LoadingQuip'
 import { moveQuip } from '../lib/quips'
@@ -379,6 +380,22 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     return last
   }
 
+  const retryPanel =
+    retry && retryTarget ? (
+      <RetryPanel
+        target={retryTarget}
+        state={retry.state}
+        index={retry.idx}
+        total={retry.queue.length}
+        onShow={() => setRetry({ ...retry, state: 'shown' })}
+        onNext={nextRetry}
+        onExit={() => {
+          setRetry(null)
+          setVariation(null)
+        }}
+      />
+    ) : null
+
   const whiteWins = positions.map(whiteWin)
   const summary = savedAnalysis?.summary
   const topPlayer = orientation === 'white' ? 'b' : 'w'
@@ -387,7 +404,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-5">
       {/* Board column */}
-      <div ref={boardColumn} className="mx-auto w-full touch-pan-y touch-pinch-zoom" style={{ maxWidth: 'min(100%, calc(100dvh - 170px))' }}>
+      <div ref={boardColumn} className="mx-auto w-full min-w-0 touch-pan-y touch-pinch-zoom" style={{ maxWidth: 'min(100%, calc(100dvh - 170px))' }}>
         <PlayerBar game={game} color={topPlayer} clock={clockAt(topPlayer)} accuracy={summary?.accuracy[colorName(topPlayer)]} />
         <div className="my-1.5 flex gap-2">
           <div className="flex">
@@ -408,18 +425,31 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           </div>
         </div>
         <PlayerBar game={game} color={bottomPlayer} clock={clockAt(bottomPlayer)} accuracy={summary?.accuracy[colorName(bottomPlayer)]} />
-        <div className="mt-3 flex items-center justify-center gap-1">
+        <div className="mt-1.5 lg:hidden">
+          <MoveStrip
+            sans={parsed.moves.map((m) => m.san)}
+            reviews={reviews}
+            ply={variation ? variation.basePly : ply}
+            startsWithBlack={parsed.startFen.split(' ')[1] === 'b'}
+            onSelect={(p) => goto(p)}
+          />
+        </div>
+        <div className="mt-2 flex lg:mt-3 items-center justify-center gap-1">
           <NavButton icon={ChevronsLeft} title="Start (↑)" onClick={() => goto(0)} />
           <NavButton icon={ChevronLeft} title="Back (←)" onClick={() => step(-1)} repeat />
           <NavButton icon={ChevronRight} title="Forward (→)" onClick={() => step(1)} repeat />
           <NavButton icon={ChevronsRight} title="End (↓)" onClick={() => goto(n)} />
           <NavButton icon={ArrowUpDown} title="Flip board (f)" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} />
         </div>
-        {/* On a phone the panel is below the fold: keep the verdict on the move next to the board. */}
-        {review && !(retry && retryTarget) && (
-          <div className="mt-3 lg:hidden">
-            <CoachCard review={review} />
-          </div>
+        {/* On a phone the panel is below the fold: keep the verdict on the move, or the retry prompt, next to the board. */}
+        {retryPanel ? (
+          <div className="mt-3 lg:hidden">{retryPanel}</div>
+        ) : (
+          review && (
+            <div className="mt-3 lg:hidden">
+              <CoachCard review={review} />
+            </div>
+          )
         )}
       </div>
 
@@ -474,19 +504,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             <EvalGraph whiteWin={whiteWins} moves={reviews ?? []} ply={variation ? variation.basePly : ply} onSelect={(p) => goto(p)} />
           )}
 
-          {retry && retryTarget ? (
-            <RetryPanel
-              target={retryTarget}
-              state={retry.state}
-              index={retry.idx}
-              total={retry.queue.length}
-              onShow={() => setRetry({ ...retry, state: 'shown' })}
-              onNext={nextRetry}
-              onExit={() => {
-                setRetry(null)
-                setVariation(null)
-              }}
-            />
+          {retryPanel ? (
+            <div className="hidden lg:block">{retryPanel}</div>
           ) : (
             <>
               {review && (
