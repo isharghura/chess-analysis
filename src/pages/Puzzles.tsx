@@ -3,9 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useBatch } from '../analysis/batch'
 import { db, type PuzzleRecord } from '../db/db'
-import { getEngine } from '../engine/manager'
 import { PuzzleSolver } from '../components/PuzzleSolver'
-import { generatePuzzles } from '../puzzles/generate'
+import { usePuzzleFinder } from '../puzzles/find'
 import { fetchOpeningPuzzle } from '../puzzles/lichessPuzzles'
 import { accountKey, useSettings } from '../settings'
 import { openingStats } from '../stats/compute'
@@ -151,30 +150,8 @@ function FromMyGames(props: {
   onTrain: (filter: 'tactic' | 'drill' | 'due') => void
 }) {
   const batch = useBatch()
-  const [phase, setPhase] = useState<string | null>(null)
-  const [msg, setMsg] = useState<string | null>(null)
-
-  const find = async () => {
-    setMsg(null)
-    setPhase('Reviewing your recent games…')
-    await batch.enqueue(props.recentIds)
-    await useBatch.getState().waitIdle()
-    setPhase('Finding puzzles…')
-    const games = await db.games.bulkGet(props.recentIds)
-    const analyses = new Map((await db.analyses.bulkGet(props.recentIds)).filter((a) => !!a).map((a) => [a!.gameId, a!]))
-    const s = useSettings.getState()
-    const n = await generatePuzzles(
-      games.filter((g) => !!g).map((g) => g!),
-      analyses,
-      {
-        engine: getEngine('review'),
-        depth: s.batchDepth,
-        onProgress: (d, t) => setPhase(`Checking candidate positions ${d}/${t}…`),
-      },
-    )
-    setPhase(null)
-    setMsg(n ? `Found ${n} new puzzles.` : 'No new puzzles in those games. Nice!')
-  }
+  const finder = usePuzzleFinder()
+  const ready = props.tactics + props.drills
 
   return (
     <section className="card space-y-4 p-5">
@@ -182,20 +159,46 @@ function FromMyGames(props: {
         <div>
           <h2 className="font-semibold">From your games</h2>
           <p className="text-sm text-stone-500">
-            Positions where you went wrong or missed a chance in your last 20 games, checked by Stockfish.
+            Positions where you went wrong or missed a chance in your last 20 games, checked by Stockfish. New games are
+            searched automatically after each import.
           </p>
         </div>
-        <button className="btn-primary" onClick={find} disabled={!!phase || props.myGamesCount === 0}>
-          {phase ? 'Working…' : 'Find puzzles in recent games'}
-        </button>
+        <div className="flex gap-2">
+          {finder.running && ready > 0 && (
+            <button className="btn-primary" onClick={() => props.onTrain(props.tactics ? 'tactic' : 'drill')}>
+              Start solving ({ready} ready)
+            </button>
+          )}
+          <button
+            className={finder.running && ready > 0 ? 'btn-ghost' : 'btn-primary'}
+            onClick={() => usePuzzleFinder.getState().run(props.recentIds)}
+            disabled={finder.running || props.myGamesCount === 0}
+          >
+            {finder.running ? 'Searching…' : 'Find puzzles in recent games'}
+          </button>
+        </div>
       </div>
-      {phase && (
-        <div className="text-sm text-stone-500">
-          {phase}
-          {batch.total > 0 && ` (${batch.done}/${batch.total})`}
+      {finder.running && (
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-sm text-stone-500">
+            <span>
+              {batch.total > 0 ? `Reviewing games ${batch.done}/${batch.total}` : 'Checking candidate positions'}
+              {finder.found > 0 && ` · ${finder.found} new puzzles so far`}
+            </span>
+            <span className="tabular-nums">
+              {finder.done}/{finder.total} games searched
+            </span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+            <div className="h-full bg-[#81b64c] transition-all" style={{ width: `${(finder.done / Math.max(1, finder.total)) * 100}%` }} />
+          </div>
         </div>
       )}
-      {msg && <div className="text-sm text-[#81b64c]">{msg}</div>}
+      {!finder.running && finder.last && (
+        <div className="text-sm text-[#81b64c]">
+          {finder.last.found ? `Found ${finder.last.found} new puzzles.` : 'No new puzzles in those games. Nice!'}
+        </div>
+      )}
       <div className="grid gap-2 sm:grid-cols-3">
         <ModeCard title="Missed tactics" count={props.tactics} note="Mistakes, blunders and missed chances" onClick={() => props.onTrain('tactic')} />
         <ModeCard title="Opening drill" count={props.drills} note="Where you left the best path in the opening" onClick={() => props.onTrain('drill')} />

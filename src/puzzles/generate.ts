@@ -3,7 +3,7 @@ import type { MoveClass } from '../analysis/types'
 import { evaluatePosition } from '../analysis/reviewGame'
 import { winPercent } from '../analysis/winChance'
 import { db, type AnalysisRecord, type GameRecord, type PuzzleRecord } from '../db/db'
-import type { Engine } from '../engine/engine'
+import type { Searcher } from '../engine/pool'
 import type { PositionEval } from '../engine/types'
 import { parseUci, playUci } from '../lib/chess'
 
@@ -26,9 +26,11 @@ function alternatives(pe: PositionEval, color: 'w' | 'b', slack = 0.03): string[
 }
 
 export interface GenerateOptions {
-  engine: Engine
+  engine: Searcher
   depth: number
   onProgress?: (done: number, total: number) => void
+  /** Called as each puzzle is saved, so training can start before the rest are checked. */
+  onPuzzle?: (p: PuzzleRecord) => void
   signal?: AbortSignal
 }
 
@@ -57,49 +59,66 @@ export async function generatePuzzles(
     }
   }
 
+  // Candidates are independent, so check them all at once; with an engine pool
+  // they run in parallel, and each puzzle is saved as soon as it's ready.
   let created = 0
-  for (const [i, { game, analysis, ply }] of candidates.entries()) {
-    if (opts.signal?.aborted) break
-    opts.onProgress?.(i, candidates.length)
-    const m = analysis.moves[ply - 1]
-    const pos = analysis.positions[ply - 1]
-    const color = m.color
-    const best = ep(pos, color) ?? 0
-    const second = ep(pos, color, 1)
-    const tactic = TACTIC_CLASSES.has(m.cls) && m.epBefore - m.epAfter >= 0.15
-    const unique = second === undefined || best - second >= 0.08 || pos.lines[0]?.mate !== undefined
-    if (tactic && !unique) continue
-
-    const solution = [m.bestUci!]
-    if (tactic) await extendSolution(m.fenBefore, solution, m.bestPv ?? [], color, opts)
-
-    const prev = analysis.moves[ply - 2]
-    const mate = pos.lines[0]?.mate
-    const themes = [tactic ? 'tactic' : 'opening']
-    if (mate !== undefined && (color === 'w' ? mate > 0 : mate < 0)) themes.push(`mateIn${Math.abs(mate)}`)
-    if (m.cls === 'miss') themes.push('punish')
-    const puzzle: PuzzleRecord = {
-      id: `mine:${game.id}:${ply}`,
-      source: 'mine',
-      kind: tactic ? 'tactic' : 'drill',
-      gameId: game.id,
-      prevFen: prev?.fenBefore,
-      lastMove: prev?.uci,
-      fen: m.fenBefore,
-      solution,
-      accept: alternatives(pos, color),
-      playedSan: m.san,
-      themes,
-      opening: game.opening,
-      due: Date.now(),
-      streak: 0,
-      createdAt: game.date,
-    }
-    await db.puzzles.put(puzzle)
-    created++
-  }
-  opts.onProgress?.(candidates.length, candidates.length)
+  let finished = 0
+  opts.onProgress?.(0, candidates.length)
+  await Promise.all(
+    candidates.map(async (c) => {
+      if (opts.signal?.aborted) return
+      try {
+        const puzzle = await buildPuzzle(c.game, c.analysis, c.ply, opts)
+        if (puzzle && !opts.signal?.aborted) {
+          await db.puzzles.put(puzzle)
+          created++
+          opts.onPuzzle?.(puzzle)
+        }
+      } catch (e) {
+        // Usually a search cancelled mid-way: skip this candidate.
+        if (!opts.signal?.aborted) console.warn('Puzzle candidate skipped:', (e as Error).message)
+      }
+      opts.onProgress?.(++finished, candidates.length)
+    }),
+  )
   return created
+}
+
+async function buildPuzzle(game: GameRecord, analysis: AnalysisRecord, ply: number, opts: GenerateOptions): Promise<PuzzleRecord | null> {
+  const m = analysis.moves[ply - 1]
+  const pos = analysis.positions[ply - 1]
+  const color = m.color
+  const best = ep(pos, color) ?? 0
+  const second = ep(pos, color, 1)
+  const tactic = TACTIC_CLASSES.has(m.cls) && m.epBefore - m.epAfter >= 0.15
+  const unique = second === undefined || best - second >= 0.08 || pos.lines[0]?.mate !== undefined
+  if (tactic && !unique) return null
+
+  const solution = [m.bestUci!]
+  if (tactic) await extendSolution(m.fenBefore, solution, m.bestPv ?? [], color, opts)
+
+  const prev = analysis.moves[ply - 2]
+  const mate = pos.lines[0]?.mate
+  const themes = [tactic ? 'tactic' : 'opening']
+  if (mate !== undefined && (color === 'w' ? mate > 0 : mate < 0)) themes.push(`mateIn${Math.abs(mate)}`)
+  if (m.cls === 'miss') themes.push('punish')
+  return {
+    id: `mine:${game.id}:${ply}`,
+    source: 'mine',
+    kind: tactic ? 'tactic' : 'drill',
+    gameId: game.id,
+    prevFen: prev?.fenBefore,
+    lastMove: prev?.uci,
+    fen: m.fenBefore,
+    solution,
+    accept: alternatives(pos, color),
+    playedSan: m.san,
+    themes,
+    opening: game.opening,
+    due: Date.now(),
+    streak: 0,
+    createdAt: game.date,
+  }
 }
 
 async function extendSolution(fen: string, solution: string[], pv: string[], color: 'w' | 'b', opts: GenerateOptions) {
