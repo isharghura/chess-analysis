@@ -1,34 +1,7 @@
-import {
-  Book,
-  Bot,
-  Crown,
-  Flame,
-  Gem,
-  Ghost,
-  Hash,
-  Lock,
-  Moon,
-  Mountain,
-  Puzzle,
-  Rocket,
-  Scale,
-  Search,
-  Shield,
-  Sparkles,
-  Swords,
-  Target,
-  Timer,
-  TrendingDown,
-  TrendingUp,
-  Trophy,
-  Undo2,
-  X,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react'
+import { TrendingDown, TrendingUp, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import type { Achievement, AchievementIcon, Tier } from '../achievements/achievements'
+import type { Achievement, Tier } from '../achievements/achievements'
 import type { WeekReport } from '../achievements/report'
 import { dismissToast, useAchievementToasts } from '../achievements/store'
 import { ClassIcon } from './ClassIcon'
@@ -36,60 +9,30 @@ import { CLASS_META } from './classMeta'
 import { MiniBoard, WdlDonut } from './statsVisuals'
 import { Card } from './statsUi'
 
-const ICON: Record<AchievementIcon, LucideIcon> = {
-  sparkles: Sparkles,
-  gem: Gem,
-  shield: Shield,
-  target: Target,
-  comeback: Undo2,
-  giant: Swords,
-  flame: Flame,
-  rocket: Rocket,
-  hundred: Hash,
-  mountain: Mountain,
-  crown: Crown,
-  timer: Timer,
-  book: Book,
-  scale: Scale,
-  search: Search,
-  horse: Trophy,
-  ghost: Ghost,
-  puzzle: Puzzle,
-  zap: Zap,
-  bot: Bot,
-  moon: Moon,
+const TIER: Record<Tier, { color: string; label: string }> = {
+  bronze: { color: '#b27a4b', label: 'Bronze' },
+  silver: { color: '#9aa3ad', label: 'Silver' },
+  gold: { color: '#c9a227', label: 'Gold' },
 }
 
-const TIER: Record<Tier, { ring: string; fill: string; label: string }> = {
-  bronze: { ring: '#c0814a', fill: 'linear-gradient(135deg, #e3a76f, #a5653a)', label: 'Bronze' },
-  silver: { ring: '#a7b0ba', fill: 'linear-gradient(135deg, #e4e9ee, #8e98a3)', label: 'Silver' },
-  gold: { ring: '#e0b13a', fill: 'linear-gradient(135deg, #ffd866, #c98f10)', label: 'Gold' },
-}
-
+/** A flat coin in the tier's metal with the badge's chess notation on it; grey until earned. Too small to read, it's a plain coin. */
 export function Badge({ a, size = 52 }: { a: Achievement; size?: number }) {
-  const Icon = a.icon === 'horse' ? KnightIcon : ICON[a.icon]
   const t = TIER[a.tier]
+  const scale = a.mark.length <= 2 ? 0.4 : a.mark.length === 3 ? 0.32 : a.mark.length === 4 ? 0.26 : 0.22
   return (
     <div
-      className={`relative flex shrink-0 items-center justify-center rounded-2xl ${a.unlocked ? '' : 'opacity-35 grayscale'}`}
-      style={{ width: size, height: size, background: a.unlocked ? t.fill : 'var(--chart-grid)', boxShadow: a.unlocked ? `0 0 0 2px ${t.ring}55, 0 3px 0 ${t.ring}` : undefined }}
+      className={`flex shrink-0 items-center justify-center rounded-full font-display font-bold tracking-tight ${a.unlocked ? 'text-stone-900' : 'bg-black/5 text-stone-400 dark:bg-white/5 dark:text-stone-500'}`}
+      style={{
+        width: size,
+        height: size,
+        fontSize: size * scale,
+        ...(a.unlocked ? { background: t.color, boxShadow: `inset 0 0 0 ${Math.max(2, size / 16)}px color-mix(in srgb, #000 18%, ${t.color})` } : {}),
+      }}
+      title={a.unlocked ? `${t.label}: ${a.name}` : `Not earned yet: ${a.name}`}
+      aria-hidden
     >
-      <Icon size={size * 0.5} className={a.unlocked ? 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]' : 'text-stone-500'} aria-hidden />
-      {!a.unlocked && (
-        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-stone-500 text-white">
-          <Lock size={11} aria-hidden />
-        </span>
-      )}
+      {size >= 32 && a.mark}
     </div>
-  )
-}
-
-/** Lucide has no knight; a small chess knight in the same stroke style. */
-function KnightIcon(props: { size?: number; className?: string }) {
-  return (
-    <svg width={props.size} height={props.size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={props.className}>
-      <path d="M8 21h10M9 17h8l-1-5 2-2-1-4-3-2h-3L7 8l-1 4 3 1 2-1-3 5Z" />
-    </svg>
   )
 }
 
@@ -105,7 +48,7 @@ export function AchievementsCard({ list }: { list: Achievement[] }) {
   return (
     <Card title="Achievements" note={`${unlocked.length} of ${list.length} earned`}>
       <div className="mb-3 h-2 overflow-hidden rounded-full bg-black/5 dark:bg-white/5">
-        <div className="h-full rounded-full bg-[#e0b13a]" style={{ width: `${(unlocked.length / list.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-[#c9a227]" style={{ width: `${(unlocked.length / list.length) * 100}%` }} />
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {sorted.map((a) => {
@@ -115,7 +58,7 @@ export function AchievementsCard({ list }: { list: Achievement[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-sm font-semibold">
                   <span className="truncate">{a.name}</span>
-                  {a.unlocked && <span className="text-[10px] font-medium uppercase tracking-wide text-stone-500">{TIER[a.tier].label}</span>}
+                  {a.unlocked && <span className="text-xs font-normal text-stone-500">{TIER[a.tier].label}</span>}
                 </div>
                 <div className="truncate text-xs text-stone-500">{a.description}</div>
                 {!a.unlocked && a.progress && (
@@ -133,11 +76,11 @@ export function AchievementsCard({ list }: { list: Achievement[] }) {
             </>
           )
           return a.unlocked && a.gameId ? (
-            <Link key={a.id} to={`/review/${encodeURIComponent(a.gameId)}`} className="flex items-center gap-3 rounded-xl p-2 hover:bg-black/5 dark:hover:bg-white/5" title="Open the game">
+            <Link key={a.id} to={`/review/${encodeURIComponent(a.gameId)}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-black/5 dark:hover:bg-white/5" title="Open the game">
               {body}
             </Link>
           ) : (
-            <div key={a.id} className="flex items-center gap-3 rounded-xl p-2">
+            <div key={a.id} className="flex items-center gap-3 rounded-lg p-2">
               {body}
             </div>
           )
@@ -159,7 +102,7 @@ export function AchievementToasts() {
   if (count === 0) return null
   const one = count === 1 ? badges[0] : null
   return (
-    <div className="fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-50 flex sm:inset-x-auto sm:right-4 md:bottom-4 sm:w-80 animate-[toast-in_.35s_ease-out] items-center gap-3 rounded-2xl bg-stone-900 p-3 text-white shadow-2xl ring-1 ring-white/10" role="status">
+    <div className="fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-50 flex sm:inset-x-auto sm:right-4 md:bottom-4 sm:w-80 animate-[toast-in_.35s_ease-out] items-center gap-3 rounded-lg bg-stone-900 p-3 text-white shadow-lg ring-1 ring-white/10" role="status">
       {one ? (
         <Badge a={one} size={48} />
       ) : (
@@ -170,7 +113,7 @@ export function AchievementToasts() {
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#e0b13a]">{one ? 'Achievement unlocked' : `${count} new badges`}</div>
+        <div className="text-xs text-[#c9a227]">{one ? 'New badge' : `${count} new badges`}</div>
         <div className="truncate font-bold">{one ? one.name : badges.map((a) => a.name).join(', ')}</div>
         <div className="truncate text-xs text-stone-400">{one ? one.description : 'See them all on the Stats page'}</div>
       </div>
@@ -273,8 +216,8 @@ export function WeeklyReportCard({ r, onPrev, onNext, canNext }: { r: WeekReport
             <div className="flex flex-wrap items-center gap-2 md:col-span-3">
               <span className="text-xs text-stone-500">Badges earned</span>
               {r.badges.map((a) => (
-                <span key={a.id} className="flex items-center gap-1.5 rounded-full bg-black/5 py-0.5 pl-0.5 pr-2.5 text-xs font-medium dark:bg-white/5">
-                  <Badge a={a} size={22} /> {a.name}
+                <span key={a.id} className="flex items-center gap-1.5 rounded-full bg-black/5 py-1 pl-1.5 pr-2.5 text-xs font-medium dark:bg-white/5">
+                  <Badge a={a} size={14} /> {a.name}
                 </span>
               ))}
             </div>
