@@ -9,6 +9,7 @@ import { usePuzzleFinder } from '../puzzles/find'
 import { fetchOpeningPuzzle } from '../puzzles/lichessPuzzles'
 import { accountKey, useSettings } from '../settings'
 import { openingStats } from '../stats/compute'
+import { LoadingQuip } from '../components/LoadingQuip'
 
 type Mode = { kind: 'mine'; filter: 'tactic' | 'drill' | 'due' } | { kind: 'opening'; family: string; color: 'white' | 'black' }
 
@@ -193,6 +194,7 @@ function FromMyGames(props: {
           <div className="h-1.5 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
             <div className="h-full bg-[#81b64c] transition-all" style={{ width: `${(finder.done / Math.max(1, finder.total)) * 100}%` }} />
           </div>
+          <LoadingQuip />
         </div>
       )}
       {!finder.running && finder.last && (

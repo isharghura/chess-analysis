@@ -90,8 +90,8 @@ export function botGameRecord(opts: {
   const black = opts.userColor === 'black' ? { name: opts.userName, rating: opts.userRating } : { name: botName, rating: opts.botRating }
   const d = new Date(opts.date)
   const headers: Record<string, string> = {
-    Event: 'Check Yourself vs Maia',
-    Site: 'Check Yourself',
+    Event: 'Eloholic vs Maia',
+    Site: 'Eloholic',
     Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
     White: white.name,
     Black: black.name,

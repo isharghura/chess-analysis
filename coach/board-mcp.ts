@@ -1,10 +1,10 @@
 // MCP server with the board tools the coach uses. Each call is passed to the
-// coach bridge, which runs it in the Check Yourself app open in your browser.
+// coach bridge, which runs it in the Eloholic app open in your browser.
 //
 // The bridge starts this for its own turns. To coach from an ordinary Claude
 // Code session in a terminal instead (with `npm run coach` still running):
 //
-//   claude mcp add chess-board -- node /path/to/check-yourself/coach/board-mcp.ts
+//   claude mcp add chess-board -- node /path/to/eloholic/coach/board-mcp.ts
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
@@ -26,7 +26,7 @@ async function call(name: string, args: Record<string, unknown> = {}) {
     })
     body = (await res.json()) as typeof body
   } catch {
-    body = { error: 'The coach bridge is not running. Start it with `npm run coach` in the check-yourself folder.' }
+    body = { error: 'The coach bridge is not running. Start it with `npm run coach` in the app folder.' }
   }
   if (body.error) return { isError: true, content: [{ type: 'text' as const, text: body.error }] }
   const text = typeof body.result === 'string' ? body.result : JSON.stringify(body.result, null, 1)

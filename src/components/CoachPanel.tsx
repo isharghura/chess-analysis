@@ -252,7 +252,7 @@ function PairCard({ error }: { error: string | null }) {
         <li className="flex gap-2">
           <Step n={2} />
           <div className="min-w-0 flex-1 space-y-1.5">
-            <div>In the check-yourself folder, run:</div>
+            <div>In the app's folder, run:</div>
             <pre className="flex items-center gap-2 rounded bg-black/80 px-3 py-2 font-mono text-xs text-stone-100">
               <Terminal size={12} aria-hidden /> npm run coach
             </pre>

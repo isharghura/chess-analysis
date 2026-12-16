@@ -30,7 +30,8 @@ export function ReviewSummary(props: {
 
   return (
     <div className="space-y-4">
-      <div className="text-center text-xs text-stone-500">
+      <h2 className="text-center text-lg font-bold tracking-tight">The Autopsy</h2>
+      <div className="-mt-3 text-center text-xs text-stone-500">
         {summary.opening ? `${summary.opening.eco} · ${summary.opening.name}` : 'Unknown opening'} · {formatDate(game.date)}
       </div>
 

@@ -13,6 +13,8 @@ import { EvalGraph } from '../components/EvalGraph'
 import { HumanMoves } from '../components/HumanMoves'
 import { MoveList } from '../components/MoveList'
 import { ReviewSummary } from '../components/ReviewSummary'
+import { LoadingQuip } from '../components/LoadingQuip'
+import { moveQuip } from '../lib/quips'
 import { CoachPanel } from '../components/CoachPanel'
 import { checkAchievementsSoon } from '../achievements/store'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
@@ -437,6 +439,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
               <div className="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
                 <div className="h-full bg-[#81b64c] transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
               </div>
+              <LoadingQuip />
               <div className="text-xs text-stone-500">
                 {settings.engine} · depth {settings.reviewDepth} · {settings.useCloud ? 'cloud evals on' : 'local only'}
               </div>
@@ -623,6 +626,7 @@ function PlayerBar(props: { game: GameRecord; color: 'w' | 'b'; clock: number | 
 
 function CoachCard({ review }: { review: MoveReview }) {
   const meta = CLASS_META[review.cls]
+  const quip = moveQuip(review.cls, `${review.ply}${review.san}${review.fenBefore}`)
   return (
     <div className="flex gap-3 rounded-lg p-3" style={{ background: `${meta.color}22` }}>
       <ClassIcon cls={review.cls} size={28} />
@@ -631,6 +635,7 @@ function CoachCard({ review }: { review: MoveReview }) {
           {review.san} is {meta.label.toLowerCase() === 'miss' ? 'a miss' : meta.label.toLowerCase()}
         </div>
         <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>
+        {quip && <div className="mt-1 text-xs italic text-stone-500">{quip}</div>}
       </div>
     </div>
   )

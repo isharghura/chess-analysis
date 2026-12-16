@@ -6,7 +6,7 @@ describe('originAllowed', () => {
     expect(originAllowed('http://localhost:5173', [])).toBe(true)
     expect(originAllowed('http://127.0.0.1:4173', [])).toBe(true)
     expect(originAllowed('http://[::1]:5173', [])).toBe(true)
-    expect(originAllowed('https://check-yourself-5ig.pages.dev', [])).toBe(true)
+    expect(originAllowed('https://eloholic.pages.dev', [])).toBe(true)
   })
   it('refuses other sites and look-alikes', () => {
     expect(originAllowed('https://evil.example', [])).toBe(false)
@@ -15,9 +15,9 @@ describe('originAllowed', () => {
     expect(originAllowed(undefined, [])).toBe(false)
   })
   it('allows listed origins exactly', () => {
-    const extra = parseOrigins(' https://check-yourself.pages.dev/ , https://x.dev')
-    expect(extra).toEqual(['https://check-yourself.pages.dev', 'https://x.dev'])
-    expect(originAllowed('https://check-yourself.pages.dev', extra)).toBe(true)
+    const extra = parseOrigins(' https://my-copy.pages.dev/ , https://x.dev')
+    expect(extra).toEqual(['https://my-copy.pages.dev', 'https://x.dev'])
+    expect(originAllowed('https://my-copy.pages.dev', extra)).toBe(true)
     expect(originAllowed('https://evil.pages.dev', extra)).toBe(false)
   })
 })
