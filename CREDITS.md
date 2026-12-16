@@ -49,4 +49,4 @@ Piece sets that lila lists under non-commercial or "freeware" terms are delibera
 | --- | --- | --- |
 | lichess SFX | [Enigmahack](https://github.com/Enigmahack) | AGPLv3+ |
 
-lichess's default "standard" sound set is not freely licensed, so it is not included.
+lichess's default "standard" sound set is not freely licensed, so it is not included. The SFX set's Error and OutOfBound are links to that standard set, so they are left out too.

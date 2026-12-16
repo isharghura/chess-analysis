@@ -118,6 +118,9 @@ export default function PlayPage() {
     [myRating],
   )
 
+  // Armed while your clock is above the low-time mark; plays once when it drops below.
+  const lowTimeArmed = useRef(true)
+
   useEffect(() => {
     if (!running) return
     const id = setInterval(() => {
@@ -127,7 +130,18 @@ export default function PlayPage() {
       const g = gameRef.current
       if (!g || g.outcome) return
       const side = g.fens[g.fens.length - 1].split(' ')[1] as 'w' | 'b'
-      if (g.time[side] - (t - g.turnStart) <= 0) finish(g, { result: side === 'w' ? '0-1' : '1-0', termination: 'time' })
+      const left = g.time[side] - (t - g.turnStart)
+      if (left <= 0) return finish(g, { result: side === 'w' ? '0-1' : '1-0', termination: 'time' })
+      // Low-time warning, at lichess's mark: 1/8 of the base time, kept between 10 s and 60 s.
+      const cl = clockOf(g.tc)
+      if (cl && side === g.userColor[0]) {
+        const mark = Math.min(60_000, Math.max(10_000, cl.base / 8))
+        if (left >= mark) lowTimeArmed.current = true
+        else if (lowTimeArmed.current) {
+          lowTimeArmed.current = false
+          playSound('lowTime')
+        }
+      }
     }, 100)
     return () => clearInterval(id)
   }, [running, finish])
