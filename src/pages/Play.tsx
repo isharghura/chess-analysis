@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Bot, Flag, Loader2, Play as PlayIcon, Repeat, RotateCcw, Search, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { checkAchievementsSoon } from '../achievements/store'
 import { Board, type Promotion } from '../components/board/Board'
 import { db } from '../db/db'
 import { isFriendGame } from '../import/owner'
@@ -88,7 +89,10 @@ export default function PlayPage() {
         date: Date.now(),
       })
       setGame({ ...g, outcome, savedId: g.sans.length >= 2 ? rec.id : undefined })
-      if (g.sans.length >= 2) await db.games.put(rec)
+      if (g.sans.length >= 2) {
+        await db.games.put(rec)
+        checkAchievementsSoon()
+      }
     },
     [myRating],
   )
