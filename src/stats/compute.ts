@@ -1,6 +1,7 @@
 import type { AnalysisRecord, GameRecord, TimeClass } from '../db/db'
 import type { MoveClass } from '../analysis/types'
 import { parseClocks, sanTokens } from '../import/pgn'
+import { phaseOf, type Phase } from '../lib/chess'
 
 export interface Wdl {
   win: number
@@ -108,6 +109,10 @@ export interface Overview {
   terminations: { wins: Map<string, number>; losses: Map<string, number> }
   byHour: Wdl[]
   byWeekday: Wdl[]
+  /** [weekday][hour], local time. */
+  byWeekdayHour: Wdl[][]
+  /** Your last results, oldest first (up to 10). */
+  recent: ('win' | 'draw' | 'loss')[]
   byOppDiff: { label: string; wdl: Wdl }[]
   byLength: { label: string; wdl: Wdl }[]
   streak: { best: number; current: number }
@@ -135,6 +140,8 @@ export function overview(games: GameRecord[]): Overview {
     terminations: { wins: new Map(), losses: new Map() },
     byHour: Array.from({ length: 24 }, emptyWdl),
     byWeekday: Array.from({ length: 7 }, emptyWdl),
+    byWeekdayHour: Array.from({ length: 7 }, () => Array.from({ length: 24 }, emptyWdl)),
+    recent: [],
     byOppDiff: DIFF_BUCKETS.map((b) => ({ label: b.label, wdl: emptyWdl() })),
     byLength: LENGTH_BUCKETS.map((b) => ({ label: b.label, wdl: emptyWdl() })),
     streak: { best: 0, current: 0 },
@@ -149,6 +156,9 @@ export function overview(games: GameRecord[]): Overview {
     const d = new Date(g.date)
     add(o.byHour[d.getHours()], g)
     add(o.byWeekday[d.getDay()], g)
+    add(o.byWeekdayHour[d.getDay()][d.getHours()], g)
+    o.recent.push(g.userResult)
+    if (o.recent.length > 10) o.recent.shift()
     if (g.termination && g.userResult !== 'draw') {
       const m = g.userResult === 'win' ? o.terminations.wins : o.terminations.losses
       m.set(g.termination, (m.get(g.termination) ?? 0) + 1)
@@ -183,14 +193,19 @@ export interface MistakeProfile {
   byPhase: { phase: string; blunders: number; mistakes: number; moves: number }[]
   lowClockBlunders: number
   accuracyTrend: { date: number; accuracy: number }[]
+  /** Your average move accuracy in each phase, over reviewed games. */
+  phaseAccuracy: Record<Phase, number | null>
 }
 
-const pieceCount = (fen: string) => fen.split(' ')[0].replace(/[^nbrqNBRQ]/g, '').length
+
+const PHASE_LABEL = { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' } as const
 
 /** Mistakes by game phase and clock, from games we've reviewed. */
 export function mistakeProfile(games: GameRecord[], analyses: Map<string, AnalysisRecord>): MistakeProfile {
   const perGame = { inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 }
   const phases = { Opening: { b: 0, m: 0, n: 0 }, Middlegame: { b: 0, m: 0, n: 0 }, Endgame: { b: 0, m: 0, n: 0 } }
+  const accSum: Record<Phase, number> = { opening: 0, middlegame: 0, endgame: 0 }
+  const accN: Record<Phase, number> = { opening: 0, middlegame: 0, endgame: 0 }
   let analysed = 0
   let lowClockBlunders = 0
   const trend: { date: number; accuracy: number }[] = []
@@ -204,8 +219,10 @@ export function mistakeProfile(games: GameRecord[], analyses: Map<string, Analys
     const clocks = parseClocks(g.pgn)
     for (const m of a.moves) {
       if (m.color !== me) continue
-      const phase = m.ply <= 24 ? 'Opening' : pieceCount(m.fenBefore) <= 6 ? 'Endgame' : 'Middlegame'
-      const p = phases[phase]
+      const ph = phaseOf(m.ply, m.fenBefore)
+      accSum[ph] += m.accuracy
+      accN[ph]++
+      const p = phases[PHASE_LABEL[ph]]
       p.n++
       const cls: MoveClass = m.cls
       if (cls in perGame) perGame[cls as keyof typeof perGame]++
@@ -229,6 +246,11 @@ export function mistakeProfile(games: GameRecord[], analyses: Map<string, Analys
     byPhase: Object.entries(phases).map(([phase, p]) => ({ phase, blunders: p.b, mistakes: p.m, moves: p.n })),
     lowClockBlunders,
     accuracyTrend: trend.sort((a, b) => a.date - b.date),
+    phaseAccuracy: {
+      opening: accN.opening ? accSum.opening / accN.opening : null,
+      middlegame: accN.middlegame ? accSum.middlegame / accN.middlegame : null,
+      endgame: accN.endgame ? accSum.endgame / accN.endgame : null,
+    },
   }
 }
 

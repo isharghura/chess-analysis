@@ -1,3 +1,4 @@
+import { ChartColumn, House, ListChecks, Puzzle, Settings as SettingsIcon, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { useBatch } from './analysis/batch'
@@ -16,12 +17,12 @@ const Shared = lazy(() => import('./pages/Shared'))
 const Compare = lazy(() => import('./pages/Compare'))
 
 const NAV = [
-  { to: '/', label: 'Home' },
-  { to: '/games', label: 'Games' },
-  { to: '/stats', label: 'Stats' },
-  { to: '/puzzles', label: 'Puzzles' },
-  { to: '/compare', label: 'Compare' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/', label: 'Home', icon: House },
+  { to: '/games', label: 'Games', icon: ListChecks },
+  { to: '/stats', label: 'Stats', icon: ChartColumn },
+  { to: '/puzzles', label: 'Puzzles', icon: Puzzle },
+  { to: '/compare', label: 'Compare', icon: Users },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
 
 function Header() {
@@ -43,10 +44,11 @@ function Header() {
               key={n.to}
               to={n.to}
               className={({ isActive }) =>
-                `rounded-md px-2.5 py-1.5 text-sm font-medium ${isActive ? 'bg-black/5 dark:bg-white/10' : 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-100'}`
+                `flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium ${isActive ? 'bg-black/5 dark:bg-white/10' : 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-100'}`
               }
             >
-              {n.label}
+              <n.icon size={15} aria-hidden />
+              <span className="hidden md:inline">{n.label}</span>
             </NavLink>
           ))}
         </nav>

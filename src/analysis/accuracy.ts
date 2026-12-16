@@ -1,3 +1,6 @@
+import { phaseOf, type Phase } from '../lib/chess'
+import type { MoveClass, MoveReview } from './types'
+
 // Accuracy formulas from lichess.
 // https://github.com/lichess-org/lila/blob/master/modules/analyse/src/main/AccuracyPercent.scala
 
@@ -75,4 +78,30 @@ export function estimateRating(accuracy: number): number {
     if (accuracy <= a1) return Math.round((r0 + ((accuracy - a0) / (a1 - a0)) * (r1 - r0)) / 50) * 50
   }
   return 3200
+}
+
+/** Average move accuracy per game phase for one side, or null for a phase it never played. */
+export function phaseAccuracy(
+  moves: Pick<MoveReview, 'ply' | 'fenBefore' | 'color' | 'accuracy'>[],
+  color: 'w' | 'b',
+): Record<Phase, number | null> {
+  const sum: Record<Phase, number> = { opening: 0, middlegame: 0, endgame: 0 }
+  const n: Record<Phase, number> = { opening: 0, middlegame: 0, endgame: 0 }
+  for (const m of moves) {
+    if (m.color !== color) continue
+    const p = phaseOf(m.ply, m.fenBefore)
+    sum[p] += m.accuracy
+    n[p]++
+  }
+  const avg = (p: Phase) => (n[p] ? sum[p] / n[p] : null)
+  return { opening: avg('opening'), middlegame: avg('middlegame'), endgame: avg('endgame') }
+}
+
+/** A phase's accuracy shown as a move-class grade. */
+export function phaseGrade(accuracy: number): MoveClass {
+  if (accuracy >= 90) return 'best'
+  if (accuracy >= 80) return 'excellent'
+  if (accuracy >= 70) return 'good'
+  if (accuracy >= 55) return 'inaccuracy'
+  return 'mistake'
 }
