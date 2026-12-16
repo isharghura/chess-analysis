@@ -33,7 +33,7 @@ export function PlaystyleCard({ style }: { style: Playstyle | null }) {
       title="Playstyle"
       note={`From ${style.games} games${style.reviewed ? `, ${style.reviewed} reviewed` : '. Review some games to fill in tactics, solidity and endgame'}.`}
     >
-      <div className="text-xl font-semibold">{a.name}</div>
+      <div className="font-display text-xl font-semibold">{a.name}</div>
       <p className="text-sm text-stone-600 dark:text-stone-300">{a.blurb}</p>
       <div className="grid items-center gap-2 sm:grid-cols-[1fr_9rem]">
         <ResponsiveContainer width="100%" height={240}>

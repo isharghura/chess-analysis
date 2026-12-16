@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@lichess-org/chessground/assets/chessground.base.css';
+@import '@fontsource-variable/source-serif-4';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -9,7 +10,9 @@
 }
 
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Headings and headline numbers. */
+  --font-display: 'Source Serif 4 Variable', Georgia, serif;
   --color-brilliant: #1baca6;
   --color-great: #5c8bb0;
   --color-best: #81b64c;
@@ -25,6 +28,11 @@
 
 :root {
   color-scheme: light dark;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
 }
 
 html,

@@ -26,7 +26,7 @@ export function Figure(props: { label: string; value: React.ReactNode; sub?: Rea
   return (
     <div className="min-w-0">
       <div className="text-xs text-stone-500">{props.label}</div>
-      <div className="text-3xl font-semibold tabular-nums tracking-tight">{props.value}</div>
+      <div className="font-display text-3xl font-semibold tabular-nums">{props.value}</div>
       {props.sub && <div className="mt-0.5 text-xs text-stone-500">{props.sub}</div>}
     </div>
   )

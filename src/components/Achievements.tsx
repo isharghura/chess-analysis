@@ -289,7 +289,7 @@ function Stat(props: { label: string; value: string; sub?: React.ReactNode }) {
   return (
     <div>
       <div className="text-xs text-stone-500 first-letter:uppercase">{props.label}</div>
-      <div className="text-xl font-semibold capitalize tabular-nums">{props.value}</div>
+      <div className="font-display text-xl font-semibold capitalize tabular-nums">{props.value}</div>
       {props.sub}
     </div>
   )
