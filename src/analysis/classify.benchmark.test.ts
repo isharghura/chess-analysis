@@ -312,8 +312,9 @@ describe.skipIf(!process.env.BENCH)('accuracy vs chess.com', () => {
   // Tried 2026-12-16: a win% curve whose slope depends on the player's rating
   // (k = 0.00368 * scale * exp(tilt * (rating - 1500) / 1000)) gave no gain over
   // lichess's fixed curve (mean error 7.76 at best vs 7.81), and the error showed
-  // no trend by rating. The gap is per-game disagreement plus our formula being
-  // harsher than chess.com's on bad games.
+  // no trend by rating. The gap was the accuracy formula: lichess's was far
+  // harsher than chess.com's on bad games. Fitting gameAccuracy here took the
+  // mean error from 7.81 to 4.26.
   it("compares our game accuracy with chess.com's", { timeout: 3 * 60 * 60_000 }, async () => {
     mkdirSync(CACHE, { recursive: true })
     await loadBook()

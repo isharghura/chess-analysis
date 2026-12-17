@@ -1,8 +1,11 @@
+import type { PositionEval } from '../engine/types'
+import { estimateRating, gameAccuracy } from './accuracy'
 import { lossBand } from './classify'
 import { coachText } from './coach'
 import { moveSacrifice } from './sacrifice'
 import { THRESHOLDS as T } from './thresholds'
 import type { MoveReview, ReviewSummary } from './types'
+import { whiteWin } from './winChance'
 
 /**
  * Reviews saved before promotions stopped counting as sacrifices can hold a
@@ -28,4 +31,19 @@ export function demoteStaleBrilliants(review: { moves: MoveReview[]; summary: Re
     changed = true
   })
   return changed
+}
+
+/**
+ * Recompute a saved review's game accuracy and rating estimate from its stored
+ * evals, in place: reviews saved before game accuracy was fitted to chess.com's
+ * hold lichess's harsher numbers, which would mix with the new ones in stats.
+ */
+export function refreshAccuracy(review: { positions: PositionEval[]; moves: MoveReview[]; summary: ReviewSummary }) {
+  if (!review.positions?.length || !review.moves.length) return
+  const accuracy = gameAccuracy(review.positions.map(whiteWin), review.moves[0].color === 'w')
+  review.summary.accuracy = accuracy
+  review.summary.estimatedRating = {
+    white: accuracy.white === null ? null : estimateRating(accuracy.white),
+    black: accuracy.black === null ? null : estimateRating(accuracy.black),
+  }
 }

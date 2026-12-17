@@ -1,3 +1,5 @@
+import type { PositionEval } from '../engine/types'
+
 // Win-probability model used by lichess (fit on rated games).
 // https://github.com/lichess-org/lila/blob/master/modules/analyse/src/main/WinPercent.scala
 
@@ -23,4 +25,11 @@ export function winPercent(score: { cp?: number; mate?: number }): number {
 export function winPercentFromCp(cp: number): number {
   const c = Math.max(-MATE_CP, Math.min(MATE_CP, cp))
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1)
+}
+
+/** White's win% for a position eval. */
+export function whiteWin(pe: PositionEval): number {
+  const top = pe.lines[0]
+  if (!top) return 50
+  return winPercent({ cp: top.cp, mate: top.mate })
 }

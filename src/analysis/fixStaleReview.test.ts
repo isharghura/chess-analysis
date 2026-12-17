@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { demoteStaleBrilliants } from './fixStaleReview'
+import { estimateRating } from './accuracy'
+import { demoteStaleBrilliants, refreshAccuracy } from './fixStaleReview'
 import type { MoveReview, ReviewSummary } from './types'
 
 function move(fenBefore: string, san: string, extra: Partial<MoveReview> = {}): MoveReview {
@@ -57,5 +58,30 @@ describe('demoteStaleBrilliants', () => {
     }
     expect(demoteStaleBrilliants(review)).toBe(false)
     expect(review.moves[0].cls).toBe('brilliant')
+  })
+})
+
+describe('refreshAccuracy', () => {
+  it('recomputes game accuracy and the rating estimate from the saved evals', () => {
+    const chess = new Chess()
+    const moves: MoveReview[] = []
+    for (const san of ['e4', 'e5', 'Qh5', 'Nc6']) {
+      moves.push(move(chess.fen(), san))
+      chess.move(san)
+    }
+    // White's second move, Qh5, gives away a pawn's worth; nothing else changes.
+    const cps = [20, 20, 20, -80, -80]
+    const review = {
+      positions: cps.map((cp) => ({ depth: 16, source: 'engine' as const, lines: [{ move: '', pv: [], cp }] })),
+      moves,
+      summary: { ...summary(), accuracy: { white: 1, black: 2 }, estimatedRating: { white: 1, black: 2 } },
+    }
+    refreshAccuracy(review)
+    const { white, black } = review.summary.accuracy
+    expect(black).toBe(100)
+    expect(white!).toBeGreaterThan(20)
+    expect(white!).toBeLessThan(100)
+    expect(review.summary.estimatedRating.white).toBe(estimateRating(white!))
+    expect(review.summary.estimatedRating.black).toBe(estimateRating(100))
   })
 })

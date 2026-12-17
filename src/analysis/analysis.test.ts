@@ -41,6 +41,18 @@ describe('accuracy', () => {
     const acc2 = gameAccuracy(swing)
     expect(acc2.white!).toBeLessThan(acc2.black!)
   })
+  it('lets one blunder cost a good game points, not the whole game', () => {
+    // White plays 20 moves without losing anything, then its 21st drops 50% to 10%.
+    const wins = [...Array(41).fill(50), 10]
+    // Harmonic mean of twenty 100s and the floor of 20: 21 / (20/100 + 1/20) = 84.
+    expect(gameAccuracy(wins).white).toBeCloseTo(84, 5)
+  })
+  it('never goes below the per-move floor', () => {
+    // Each side throws away 40% with every move.
+    const wins = Array.from({ length: 41 }, (_, i) => (i % 2 === 0 ? 90 : 50))
+    expect(gameAccuracy(wins).white).toBeCloseTo(20, 5)
+    expect(gameAccuracy(wins).black).toBeCloseTo(20, 5)
+  })
 })
 
 describe('classification', () => {

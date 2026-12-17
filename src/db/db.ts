@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { PositionEval } from '../engine/types'
-import { demoteStaleBrilliants } from '../analysis/fixStaleReview'
+import { demoteStaleBrilliants, refreshAccuracy } from '../analysis/fixStaleReview'
 import type { MoveReview, ReviewSummary } from '../analysis/types'
 
 export type Platform = 'chesscom' | 'lichess' | 'pgn'
@@ -121,6 +121,15 @@ class ChessDb extends Dexie {
           demoteStaleBrilliants(a)
         }),
     )
+    // v3: game accuracy is fitted to chess.com's; recompute it from the saved evals.
+    this.version(3).stores({}).upgrade((tx) =>
+      tx
+        .table<AnalysisRecord, 'gameId'>('analyses')
+        .toCollection()
+        .modify((a) => {
+          refreshAccuracy(a)
+        }),
+    )
   }
 }
 
@@ -146,7 +155,10 @@ export async function importData(file: File) {
   await db.transaction('rw', [db.games, db.analyses, db.sync, db.puzzles, db.puzzleAttempts], async () => {
     await db.games.bulkPut(data.games ?? [])
     const analyses: AnalysisRecord[] = data.analyses ?? []
-    analyses.forEach(demoteStaleBrilliants) // backups made before v2
+    for (const a of analyses) {
+      demoteStaleBrilliants(a) // backups made before v2
+      refreshAccuracy(a) // and before v3
+    }
     await db.analyses.bulkPut(analyses)
     await db.sync.bulkPut(data.sync ?? [])
     await db.puzzles.bulkPut(data.puzzles ?? [])
