@@ -9,6 +9,7 @@ import { estimateRating, gameAccuracy, moveAccuracy } from './accuracy'
 import { classifyMove } from './classify'
 import { coachText } from './coach'
 import { sacrificeValue } from './sacrifice'
+import { THRESHOLDS as T } from './thresholds'
 import type { MoveClass, MoveReview, ReviewSummary } from './types'
 import { winPercent } from './winChance'
 
@@ -129,6 +130,9 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
     const prev = game.moves[i - 1]
     const isRecapture = !!prev?.captured && !!move.captured && prev.to === move.to
     const mateAfter = after.source === 'terminal' && after.lines[0]?.mate !== undefined ? 1 : moverMate(after, color)
+    // Only a near-best move can be brilliant, and the sacrifice check costs a scan
+    // of every legal move: skip it for the rest.
+    const nearBest = playedIsBest || epBefore - epAfter <= T.brilliantMaxLoss
 
     const cls: MoveClass = classifyMove({
       epBefore,
@@ -137,7 +141,7 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
       playedIsBest,
       legalMoves,
       isBook: inBook,
-      sacrifice: sacrificeValue(move.before, move.after),
+      sacrifice: nearBest ? sacrificeValue(move.before, move.after) : 0,
       matingAfter: (mateAfter ?? 0) > 0,
       isRecapture,
       prevOpponentLoss: prevLoss,
@@ -208,6 +212,61 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
   }
 }
 
+/** How much deeper the second look at a doubtful move searches. */
+export const RECHECK_EXTRA_DEPTH = 4
+
+/**
+ * Moves whose verdict a deeper search could change, as move indexes: a sacrifice
+ * the engine doesn't rank first (shallow searches underrate sacrifices, so this is
+ * where brilliant moves get lost), or a near-tie where the played move came second.
+ */
+export function movesToRecheck(evals: PositionEval[], moves: MoveReview[]): number[] {
+  const out: number[] = []
+  moves.forEach((r, i) => {
+    if (r.cls === 'book' || r.cls === 'forced' || !r.bestUci || r.bestUci === r.uci) return
+    const loss = r.epBefore - r.epAfter
+    if (loss > T.inaccuracy) return
+    const nearTie = loss <= T.excellent && evals[i]?.lines[1]?.move === r.uci
+    if (nearTie || sacrificeValue(r.fenBefore, r.fenAfter) >= T.brilliantMinSacrifice) out.push(i)
+  })
+  return out
+}
+
+/** A line from a live search, scored from White's point of view. */
+export interface DeeperLine {
+  cp?: number
+  mate?: number
+  pv: string[]
+  depth: number
+}
+
+/**
+ * Fold a deeper live search of the position before move `index` into a saved
+ * review, so the best-move arrow and the move's label can't disagree. Returns the
+ * rebuilt review, or null when the live search isn't deep enough to overrule the
+ * saved eval or already agrees with it. Needs the opening book loaded.
+ */
+export function applyDeeperEval(
+  game: ParsedGame,
+  positions: PositionEval[],
+  index: number,
+  live: DeeperLine[],
+): { positions: PositionEval[]; moves: MoveReview[]; summary: ReviewSummary } | null {
+  const stored = positions[index]
+  if (!stored || index >= game.moves.length || stored.source === 'terminal' || stored.source === 'tablebase') return null
+  if (live.length === 0 || !live[0].pv[0]) return null
+  // MultiPV lines arrive one at a time, so they can be a depth apart: go by the shallowest.
+  const depth = Math.min(...live.map((l) => l.depth))
+  if (depth < stored.depth + RECHECK_EXTRA_DEPTH || live[0].pv[0] === stored.lines[0]?.move) return null
+  const next = [...positions]
+  next[index] = {
+    depth,
+    source: 'engine',
+    lines: live.map((l) => ({ move: l.pv[0], pv: l.pv, cp: l.cp, mate: l.mate })),
+  }
+  return { positions: next, ...buildReview(game, next) }
+}
+
 export interface ReviewProgress {
   done: number
   total: number
@@ -257,5 +316,20 @@ export async function reviewGame(
     )
     check()
   }
+
+  // A second, deeper look at the moves whose verdict depends on depth, so a sound
+  // sacrifice isn't called "good" because the first search was too shallow for it.
+  const first = buildReview(game, positions)
+  const recheck = movesToRecheck(positions, first.moves)
+  if (recheck.length === 0) return { positions, ...first }
+  const deeper = { ...s, depth: s.depth + RECHECK_EXTRA_DEPTH, useCloud: false }
+  const plies = [...new Set(recheck.flatMap((m) => [m, m + 1]))]
+  await Promise.all(
+    plies.map(async (p) => {
+      check()
+      positions[p] = await evaluatePosition(game.fens[p], deeper, p)
+    }),
+  )
+  check()
   return { positions, ...buildReview(game, positions) }
 }

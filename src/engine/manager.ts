@@ -27,19 +27,23 @@ export interface LiveLine {
   depth: number
 }
 
+const NO_LINES: LiveLine[] = []
+
 /** Continuously analyse `fen` while `enabled`; lines are from White's point of view. */
 export function useLiveAnalysis(fen: string | null, enabled: boolean) {
   const liveDepth = useSettings((s) => s.liveDepth)
   const liveLines = useSettings((s) => s.liveLines)
   const engineKey = useSettings((s) => `${s.engine}|${s.threads}|${s.hash}`)
-  const [lines, setLines] = useState<LiveLine[]>([])
+  // Lines are kept with the position they belong to: for one render after `fen`
+  // changes, the stored lines are still the old position's.
+  const [result, setResult] = useState<{ fen: string | null; lines: LiveLine[] }>({ fen: null, lines: [] })
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const token = useRef(0)
 
   useEffect(() => {
     if (!fen || !enabled) {
-      setLines([])
+      setResult({ fen: null, lines: [] })
       setRunning(false)
       return
     }
@@ -59,7 +63,7 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
         pv: l.pv,
         depth: l.depth,
       }))
-    setLines([])
+    setResult({ fen, lines: [] })
     setRunning(true)
     engine.stop()
     engine
@@ -68,7 +72,7 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
         depth: liveDepth,
         multiPv: liveLines,
         onInfo: (ls) => {
-          if (token.current === my) setLines(toWhite(ls))
+          if (token.current === my) setResult({ fen, lines: toWhite(ls) })
         },
       })
       .then(() => {
@@ -85,5 +89,6 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
     }
   }, [fen, enabled, liveDepth, liveLines, engineKey])
 
+  const lines = result.fen === fen ? result.lines : NO_LINES
   return { lines, running, error, depth: lines[0]?.depth ?? 0 }
 }
