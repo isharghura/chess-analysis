@@ -1,7 +1,7 @@
 import { phaseOf, type Phase } from '../lib/chess'
 import type { MoveClass, MoveReview } from './types'
 
-// Accuracy formulas from lichess.
+// Per-move accuracy is lichess's formula; game accuracy is fitted to chess.com's.
 // https://github.com/lichess-org/lila/blob/master/modules/analyse/src/main/AccuracyPercent.scala
 
 /** Accuracy of a single move given the mover's win% before and after it. */
@@ -12,45 +12,38 @@ export function moveAccuracy(winBefore: number, winAfter: number): number {
   return Math.max(0, Math.min(100, raw + 1)) // +1 uncertainty bonus, as lichess does
 }
 
-function stdDev(xs: number[]): number {
-  if (xs.length === 0) return 0
-  const mean = xs.reduce((a, b) => a + b, 0) / xs.length
-  return Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length)
+/** How much faster a move's score falls with lost win% in game accuracy than in moveAccuracy. */
+const GAME_DECAY = 1.4
+/** The lowest score one move can get in game accuracy. */
+const GAME_FLOOR = 20
+
+/** One move's score for game accuracy: moveAccuracy's curve, steeper and floored. */
+function gameMoveScore(winBefore: number, winAfter: number): number {
+  if (winAfter >= winBefore) return 100
+  const raw = 103.1668100711649 * Math.exp(-0.04354415386753951 * GAME_DECAY * (winBefore - winAfter)) - 3.166924740191411
+  return Math.max(GAME_FLOOR, Math.min(100, raw + 1))
 }
 
 /**
- * Game accuracy per colour: the mean of a volatility-weighted mean and a harmonic
- * mean of the per-move accuracies.
+ * Game accuracy per colour, fitted to chess.com's: the harmonic mean of every
+ * move's score, where a score falls 1.4 times as fast with lost win% as
+ * moveAccuracy and never drops below 20. On 300 chess.com games across ratings
+ * (npm run bench:accuracy) it lands 4.3 points from chess.com's accuracy on
+ * average. Lichess's formula, used before (a volatility-weighted mean averaged
+ * with an unfloored harmonic mean), was 7.8 points off and far harsher on bad
+ * games: 25 points below chess.com's for a side we put under 40.
  * @param whiteWin White's win% for every position, starting with the initial one.
  * @param whiteToMoveFirst Whether the first move in the list was played by White.
  */
 export function gameAccuracy(whiteWin: number[], whiteToMoveFirst = true): { white: number | null; black: number | null } {
-  const moves = whiteWin.length - 1
-  if (moves < 1) return { white: null, black: null }
-  const windowSize = Math.max(2, Math.min(8, Math.floor(moves / 10)))
-  const windows: number[][] = []
-  const firstWindow = whiteWin.slice(0, windowSize)
-  for (let i = 0; i < Math.min(windowSize, whiteWin.length) - 2; i++) windows.push(firstWindow)
-  for (let i = 0; i + windowSize <= whiteWin.length; i++) windows.push(whiteWin.slice(i, i + windowSize))
-  const weights = windows.map((w) => Math.max(0.5, Math.min(12, stdDev(w))))
-
-  const acc: Record<'white' | 'black', { a: number; w: number }[]> = { white: [], black: [] }
-  for (let i = 0; i < moves; i++) {
+  const scores: Record<'white' | 'black', number[]> = { white: [], black: [] }
+  for (let i = 0; i + 1 < whiteWin.length; i++) {
     const white = (i % 2 === 0) === whiteToMoveFirst
-    const prev = whiteWin[i]
-    const next = whiteWin[i + 1]
-    const a = white ? moveAccuracy(prev, next) : moveAccuracy(100 - prev, 100 - next)
-    acc[white ? 'white' : 'black'].push({ a, w: weights[i] ?? 1 })
+    const [before, after] = white ? [whiteWin[i], whiteWin[i + 1]] : [100 - whiteWin[i], 100 - whiteWin[i + 1]]
+    scores[white ? 'white' : 'black'].push(gameMoveScore(before, after))
   }
-
-  const combine = (xs: { a: number; w: number }[]) => {
-    if (xs.length === 0) return null
-    const wSum = xs.reduce((s, x) => s + x.w, 0)
-    const weighted = xs.reduce((s, x) => s + x.a * x.w, 0) / wSum
-    const harmonic = xs.length / xs.reduce((s, x) => s + 1 / Math.max(x.a, 1e-3), 0)
-    return (weighted + harmonic) / 2
-  }
-  return { white: combine(acc.white), black: combine(acc.black) }
+  const harmonic = (xs: number[]) => (xs.length ? xs.length / xs.reduce((s, x) => s + 1 / x, 0) : null)
+  return { white: harmonic(scores.white), black: harmonic(scores.black) }
 }
 
 /**

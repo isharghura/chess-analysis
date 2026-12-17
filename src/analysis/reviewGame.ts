@@ -11,7 +11,7 @@ import { coachText } from './coach'
 import { moveSacrifice } from './sacrifice'
 import { THRESHOLDS as T } from './thresholds'
 import type { MoveClass, MoveReview, ReviewSummary } from './types'
-import { winPercent } from './winChance'
+import { whiteWin, winPercent } from './winChance'
 
 export interface ParsedGame {
   startFen: string
@@ -87,13 +87,6 @@ export async function evaluatePosition(fen: string, s: EvalSettings, ply = 0): P
   }
   await db.evalCache.put({ key, eval: result })
   return result
-}
-
-/** White's win% for a position eval. */
-export function whiteWin(pe: PositionEval): number {
-  const top = pe.lines[0]
-  if (!top) return 50
-  return winPercent({ cp: top.cp, mate: top.mate })
 }
 
 const moverWin = (pe: PositionEval, color: 'w' | 'b', line = 0): number | undefined => {
