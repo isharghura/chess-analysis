@@ -30,16 +30,27 @@ export function hangingValue(chess: Chess, side: Color): { value: number; square
   return best
 }
 
+/** Total material `side` has on the board (king excluded). */
+function material(chess: Chess, side: Color): number {
+  let total = 0
+  for (const row of chess.board()) for (const p of row) if (p && p.color === side) total += PIECE_VALUE[p.type]
+  return total
+}
+
 /**
- * Does the move at `uci` (played from `fenBefore`) offer material? We compare
- * what the mover leaves hanging before and after, net of anything it captured.
+ * How much material does the move offer? We compare what the mover leaves
+ * hanging before and after, net of what the move itself won: anything it
+ * captured, and the gain from promoting (h8=Q is +8 even if the new queen
+ * can be traded for a rook).
  */
-export function sacrificeValue(fenBefore: string, fenAfter: string, captured?: string): number {
+export function sacrificeValue(fenBefore: string, fenAfter: string): number {
   const before = new Chess(fenBefore)
   const after = new Chess(fenAfter)
   const side = before.turn()
+  const enemy: Color = side === 'w' ? 'b' : 'w'
   const hangingBefore = hangingValue(before, side).value
   const hangingAfter = hangingValue(after, side).value
-  const gained = captured ? PIECE_VALUE[captured as keyof typeof PIECE_VALUE] : 0
-  return hangingAfter - hangingBefore - gained
+  const captured = material(before, enemy) - material(after, enemy)
+  const promoted = material(after, side) - material(before, side)
+  return hangingAfter - hangingBefore - captured - promoted
 }

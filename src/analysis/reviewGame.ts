@@ -137,7 +137,7 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
       playedIsBest,
       legalMoves,
       isBook: inBook,
-      sacrifice: sacrificeValue(move.before, move.after, move.captured),
+      sacrifice: sacrificeValue(move.before, move.after),
       matingAfter: (mateAfter ?? 0) > 0,
       isRecapture,
       prevOpponentLoss: prevLoss,

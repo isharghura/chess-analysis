@@ -1,0 +1,61 @@
+import { Chess } from 'chess.js'
+import { describe, expect, it } from 'vitest'
+import { demoteStaleBrilliants } from './fixStaleReview'
+import type { MoveReview, ReviewSummary } from './types'
+
+function move(fenBefore: string, san: string, extra: Partial<MoveReview> = {}): MoveReview {
+  const chess = new Chess(fenBefore)
+  const m = chess.move(san)
+  return {
+    ply: 63,
+    san: m.san,
+    uci: m.lan,
+    color: m.color,
+    fenBefore,
+    fenAfter: chess.fen(),
+    cls: 'brilliant',
+    epBefore: 0.97,
+    epAfter: 0.99,
+    accuracy: 100,
+    bestUci: m.lan,
+    coach: `${m.san}!! A brilliant sacrifice.`,
+    ...extra,
+  }
+}
+
+const summary = (): ReviewSummary => ({
+  accuracy: { white: 90, black: 80 },
+  estimatedRating: { white: null, black: null },
+  counts: { white: { brilliant: 1, best: 10 }, black: {} },
+  keyMoments: [20, 63],
+})
+
+describe('demoteStaleBrilliants', () => {
+  it('demotes a saved h8=Q "brilliant" to best', () => {
+    const review = { moves: [move('1kr5/1p4QP/p7/3p4/6P1/Pq6/1P6/K1b4R w - - 0 32', 'h8=Q')], summary: summary() }
+    expect(demoteStaleBrilliants(review)).toBe(true)
+    expect(review.moves[0].cls).toBe('best')
+    expect(review.moves[0].coach).toBe('h8=Q is the best move.')
+    expect(review.summary.counts.white).toEqual({ best: 11 })
+    expect(review.summary.keyMoments).toEqual([20])
+  })
+
+  it('demotes to excellent when the move was not the engine’s first choice', () => {
+    const review = {
+      moves: [move('1kr5/1p4QP/p7/3p4/6P1/Pq6/1P6/K1b4R w - - 0 32', 'h8=Q', { bestUci: 'g7h8' })],
+      summary: summary(),
+    }
+    demoteStaleBrilliants(review)
+    expect(review.moves[0].cls).toBe('excellent')
+  })
+
+  it('keeps a real sacrifice brilliant', () => {
+    // Opera game, 16.Qb8+!!
+    const review = {
+      moves: [move('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16', 'Qb8+')],
+      summary: summary(),
+    }
+    expect(demoteStaleBrilliants(review)).toBe(false)
+    expect(review.moves[0].cls).toBe('brilliant')
+  })
+})

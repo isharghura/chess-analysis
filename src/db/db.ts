@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { PositionEval } from '../engine/types'
+import { demoteStaleBrilliants } from '../analysis/fixStaleReview'
 import type { MoveReview, ReviewSummary } from '../analysis/types'
 
 export type Platform = 'chesscom' | 'lichess' | 'pgn'
@@ -111,6 +112,15 @@ class ChessDb extends Dexie {
       puzzles: 'id, source, due, gameId',
       puzzleAttempts: '++id, puzzleId, at',
     })
+    // v2: promotions are no longer "brilliant sacrifices"; fix saved reviews.
+    this.version(2).stores({}).upgrade((tx) =>
+      tx
+        .table<AnalysisRecord, 'gameId'>('analyses')
+        .toCollection()
+        .modify((a) => {
+          demoteStaleBrilliants(a)
+        }),
+    )
   }
 }
 
@@ -135,7 +145,9 @@ export async function importData(file: File) {
   if (data.version !== 1) throw new Error('Unrecognised backup file')
   await db.transaction('rw', [db.games, db.analyses, db.sync, db.puzzles, db.puzzleAttempts], async () => {
     await db.games.bulkPut(data.games ?? [])
-    await db.analyses.bulkPut(data.analyses ?? [])
+    const analyses: AnalysisRecord[] = data.analyses ?? []
+    analyses.forEach(demoteStaleBrilliants) // backups made before v2
+    await db.analyses.bulkPut(analyses)
     await db.sync.bulkPut(data.sync ?? [])
     await db.puzzles.bulkPut(data.puzzles ?? [])
     await db.puzzleAttempts.bulkPut(data.puzzleAttempts ?? [])
