@@ -1,4 +1,4 @@
-import { Engine, type SearchOptions } from './engine'
+import { Engine, resolveFlavor, type SearchOptions } from './engine'
 import type { EngineLine } from './types'
 
 /** Anything that can run a search: one engine, or a pool of them. */
@@ -104,4 +104,29 @@ export function getPool(): EnginePool {
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
   shared ??= new EnginePool(Math.min(6, Math.max(1, cores - 1)))
   return shared
+}
+
+let full: EnginePool | null = null
+
+/**
+ * A pool of full-NNUE engines, one thread each, for reviewing a game with the full
+ * engine. Built from the same file as the threaded engine, so nothing more is
+ * downloaded. Each copy holds its own ~350 MB, so the pool is sized by the
+ * device's memory (4 engines review about as fast as 6), and `releaseFullPool`
+ * frees it once the review is done.
+ */
+export function getFullPool(): EnginePool {
+  const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
+  // Chrome reports memory in GB, capped at 8; other browsers don't report it.
+  const memory = typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory : undefined
+  const size = Math.min(memory !== undefined && memory >= 8 ? 4 : 2, Math.max(1, cores - 1))
+  const flavor = resolveFlavor('full')
+  full ??= new EnginePool(size, { flavor, factory: () => new Engine('full', { threads: 1, hash: 16 }) })
+  return full
+}
+
+/** Shut the full-engine pool's workers down and give their memory back. */
+export function releaseFullPool() {
+  full?.terminate()
+  full = null
 }

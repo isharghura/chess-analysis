@@ -23,8 +23,8 @@ import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardC
 import { gamePrompt } from '../coach/prompt'
 import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
-import { getEngine, useLiveAnalysis } from '../engine/manager'
-import { getPool } from '../engine/pool'
+import { useLiveAnalysis } from '../engine/manager'
+import { getFullPool, getPool, releaseFullPool } from '../engine/pool'
 import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
 import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
@@ -117,15 +117,16 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     setProgress({ done: 0, total: parsed.fens.length })
     try {
       const s = useSettings.getState()
-      // The lite engine reviews on the pool: several single-threaded engines, each on its own
-      // position, which is far faster than one threaded engine at review depth (and is what the
-      // label benchmarks run). Its searches go ahead of any background reviews. The full engine
-      // is too big to load several times, so it keeps one threaded engine.
-      const pool = s.engine === 'lite' || s.engine === 'lite-single' ? getPool() : null
-      const engine = pool ? pool.urgentView() : getEngine('review')
+      // Reviews run on a pool: several single-threaded engines, each on its own position, which
+      // is far faster than one threaded engine at review depth (and is what the label benchmarks
+      // run). The lite pool is shared with background reviews, which this one goes ahead of. The
+      // full engine gets a smaller pool of its own, freed when the review ends.
+      const lite = s.engine === 'lite' || s.engine === 'lite-single'
+      const pool = lite ? getPool() : getFullPool()
+      const engine = lite ? pool.urgentView() : pool
       const result = await reviewGame(
         parsed,
-        { engine, depth: s.reviewDepth, useCloud: s.useCloud, useTablebase: s.useTablebase, concurrency: pool?.size },
+        { engine, depth: s.reviewDepth, useCloud: s.useCloud, useTablebase: s.useTablebase, concurrency: pool.size },
         (p, evals) => {
           if (ctrl.signal.aborted) return
           setProgress(p)
@@ -145,7 +146,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message)
     } finally {
-      if (abort.current === ctrl) setProgress(null)
+      // Unless a new review has taken over the full pool, give its memory back.
+      if (abort.current === ctrl) {
+        setProgress(null)
+        releaseFullPool()
+      }
     }
   }, [game.id, parsed])
 
