@@ -20,6 +20,8 @@
 //   - scripts/bench/public-labels.mjs writes fully labelled reviews that other
 //     people have published on GitHub.
 //   BENCH_ONLY=<source> (chessigma, own, events-titled, ...) scores one set alone.
+//   BENCH_FEATURES=1 also writes .bench-cache/features.json: what the classifier
+//   saw for every move, with raw engine scores, for fitting thresholds offline.
 // - For accuracy: recent reviewed games of the players in Chessigma's set, from
 //   chess.com's public API, which reports chess.com's accuracy for each side.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -27,6 +29,7 @@ import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
+import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import type { PositionEval } from '../engine/types'
 import { parseInfo } from '../engine/uci'
@@ -35,7 +38,7 @@ import { loadBook } from '../openings/book'
 import { gameRating } from './accuracy'
 import { type LabelledGame, pct, scoreGames } from './benchmark'
 import { buildReview, movesToRecheck, parseGame, RECHECK_EXTRA_DEPTH, terminalEval } from './reviewGame'
-import { sacrificeValue } from './sacrifice'
+import { exchangeOffer, offeredMaterial, sacrificeValue } from './sacrifice'
 import { CLASS_ORDER, type MoveClass } from './types'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -203,9 +206,55 @@ describe.skipIf(!process.env.BENCH)('classification vs chess.com', () => {
       const evals = p.fens.map((fen, ply) =>
         terminalEval(fen) ?? (recheck[i].includes(ply) ? deep[fenKey(fen)] : shallow[fenKey(fen)]),
       )
-      return { game, parsed: p, moves: buildReview(p, evals).moves }
+      return { game, parsed: p, evals, moves: buildReview(p, evals).moves }
     })
     const score = scoreGames(reviewed)
+
+    // BENCH_FEATURES=1 also writes what the classifier saw for every move, with
+    // raw engine scores, for fitting thresholds outside the test.
+    if (process.env.BENCH_FEATURES) {
+      const scoreOf = (pe: PositionEval, line: number, color: 'w' | 'b') => {
+        const l = pe.lines[line]
+        if (!l) return null
+        const sign = color === 'w' ? 1 : -1
+        return l.mate !== undefined ? { mate: sign * l.mate } : { cp: sign * (l.cp ?? 0) }
+      }
+      writeFileSync(
+        join(CACHE, 'features.json'),
+        JSON.stringify(
+          reviewed.map(({ game, parsed: p, evals, moves }) => ({
+            name: game.name,
+            source: game.source,
+            complete: game.complete,
+            covers: game.covers,
+            white: Number(p.headers.WhiteElo) || null,
+            black: Number(p.headers.BlackElo) || null,
+            timeControl: p.headers.TimeControl,
+            moves: moves.map((m, i) => ({
+              ply: m.ply,
+              san: m.san,
+              theirs: game.labels[m.ply] ?? null,
+              ours: m.cls,
+              best: scoreOf(evals[i], 0, m.color),
+              second: scoreOf(evals[i], 1, m.color),
+              after: scoreOf(evals[i + 1], 0, m.color),
+              terminal: evals[i + 1].source === 'terminal',
+              playedIsBest: m.bestUci === m.uci,
+              capture: !!p.moves[i].captured,
+              recapture: !!p.moves[i - 1]?.captured && !!p.moves[i].captured && p.moves[i - 1].to === p.moves[i].to,
+              sacrifice: offeredMaterial(m.fenBefore, m.fenAfter, p.moves[i].to),
+              exchange: exchangeOffer(m.fenAfter).value,
+              hanging: sacrificeValue(m.fenBefore, m.fenAfter),
+              captured: p.moves[i].captured ?? null,
+              promotion: p.moves[i].promotion ?? null,
+              piece: p.moves[i].piece,
+              inCheck: new Chess(m.fenBefore).inCheck(),
+              legal: new Chess(m.fenBefore).moves().length,
+            })),
+          })),
+        ),
+      )
+    }
 
     // Every labelled ply we got wrong, and every covered label we gave an unmarked
     // ply, with what the classifier saw.
@@ -359,14 +408,31 @@ describe.skipIf(!process.env.BENCH)('accuracy vs chess.com', () => {
     const evals = await evaluate([...new Set(games.flatMap((g) => g.parsed.fens))], DEPTH, pool)
     await pool.close()
 
+    // These are ordinary rated games, so they also say how often each label is
+    // handed out: a rule change that doubles the brilliants shows up here.
+    const counts: Partial<Record<MoveClass, number>> = {}
+    const brilliants = BANDS.slice(0, -1).map(() => ({ games: 0, found: 0 }))
     const sides = games.flatMap(({ api, parsed }) => {
-      const { accuracy } = buildReview(parsed, parsed.fens.map((fen) => terminalEval(fen) ?? evals[fenKey(fen)])).summary
+      const review = buildReview(parsed, parsed.fens.map((fen) => terminalEval(fen) ?? evals[fenKey(fen)]))
+      for (const m of review.moves) counts[m.cls] = (counts[m.cls] ?? 0) + 1
+      const level = brilliants[band((api.white.rating + api.black.rating) / 2)]
+      if (level) {
+        level.games++
+        level.found += review.moves.filter((m) => m.cls === 'brilliant').length
+      }
+      const { accuracy } = review.summary
       return (['white', 'black'] as const).map((side) => ({
         rating: api[side].rating,
         ours: accuracy[side] ?? 0,
         theirs: api.accuracies![side],
       }))
     })
+    const perGame = (['brilliant', 'great', 'mistake', 'miss', 'blunder'] as const)
+      .map((cls) => `${cls} ${((counts[cls] ?? 0) / games.length).toFixed(2)}`)
+      .join(', ')
+    const brilliantsByRating = brilliants
+      .map((b, i) => `${BANDS[i]}+ ${(b.found / Math.max(1, b.games)).toFixed(2)} (${b.games})`)
+      .join(', ')
     const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length)
     const bias = (rows: typeof sides) => {
       const b = mean(rows.map((r) => r.ours - r.theirs))
@@ -384,6 +450,8 @@ describe.skipIf(!process.env.BENCH)('accuracy vs chess.com', () => {
         `Mean absolute error vs chess.com accuracy: ${mean(sides.map((r) => Math.abs(r.ours - r.theirs))).toFixed(2)}`,
         `Ours minus chess.com, by player rating: ${byRating.join(', ')}`,
         `Ours minus chess.com, by our accuracy: ${byLevel.join(', ')}`,
+        `Our labels per game: ${perGame}`,
+        `Our brilliants per game, by the players' rating: ${brilliantsByRating}`,
       ].join('\n'),
     )
   })
