@@ -6,9 +6,9 @@
  * Privacy: no cookies (a random ID in localStorage, so returning visitors
  * count once), no autocapture of clicks or text, no session recording,
  * surveys or heatmaps, and no scripts loaded from PostHog besides the SDK.
- * Browsers set to Do Not Track send nothing. Nobody is identified, and URLs are scrubbed before sending: game ids
- * (which can hold a friend's username) and shared-game links never leave
- * the browser. Events carry counts and settings, never usernames or moves.
+ * Browsers set to Do Not Track send nothing. Nobody is identified, and
+ * URLs are scrubbed before sending: game ids (which can hold a friend's
+ * username) and shared-game links never leave the browser. Events carry counts and settings, never usernames or moves.
  */
 import type { CaptureResult, PostHog } from 'posthog-js'
 
