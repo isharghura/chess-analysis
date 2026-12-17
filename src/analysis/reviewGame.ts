@@ -5,7 +5,7 @@ import { cloudEval, tablebaseEval } from '../engine/remote'
 import type { PositionEval } from '../engine/types'
 import { fenKey, moveToUci, pieceCount, uciLineToSan } from '../lib/chess'
 import { identifyOpening, isBookPosition, loadBook } from '../openings/book'
-import { estimateRating, gameAccuracy, moveAccuracy } from './accuracy'
+import { gameAccuracy, moveAccuracy } from './accuracy'
 import { classifyMove } from './classify'
 import { coachText } from './coach'
 import { moveSacrifice } from './sacrifice'
@@ -196,10 +196,6 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
     moves: reviews,
     summary: {
       accuracy,
-      estimatedRating: {
-        white: accuracy.white === null ? null : estimateRating(accuracy.white),
-        black: accuracy.black === null ? null : estimateRating(accuracy.black),
-      },
       counts,
       opening: identifyOpening(game.fens) ?? undefined,
       keyMoments,

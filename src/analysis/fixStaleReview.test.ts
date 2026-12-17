@@ -1,6 +1,5 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { estimateRating } from './accuracy'
 import { demoteStaleBrilliants, refreshAccuracy } from './fixStaleReview'
 import type { MoveReview, ReviewSummary } from './types'
 
@@ -26,7 +25,6 @@ function move(fenBefore: string, san: string, extra: Partial<MoveReview> = {}): 
 
 const summary = (): ReviewSummary => ({
   accuracy: { white: 90, black: 80 },
-  estimatedRating: { white: null, black: null },
   counts: { white: { brilliant: 1, best: 10 }, black: {} },
   keyMoments: [20, 63],
 })
@@ -74,14 +72,12 @@ describe('refreshAccuracy', () => {
     const review = {
       positions: cps.map((cp) => ({ depth: 16, source: 'engine' as const, lines: [{ move: '', pv: [], cp }] })),
       moves,
-      summary: { ...summary(), accuracy: { white: 1, black: 2 }, estimatedRating: { white: 1, black: 2 } },
+      summary: { ...summary(), accuracy: { white: 1, black: 2 } },
     }
     refreshAccuracy(review)
     const { white, black } = review.summary.accuracy
     expect(black).toBe(100)
     expect(white!).toBeGreaterThan(20)
     expect(white!).toBeLessThan(100)
-    expect(review.summary.estimatedRating.white).toBe(estimateRating(white!))
-    expect(review.summary.estimatedRating.black).toBe(estimateRating(100))
   })
 })

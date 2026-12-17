@@ -34,7 +34,7 @@ function analysis(g: GameRecord, moves: MoveReview[], acc = 80): AnalysisRecord 
     createdAt: 0,
     positions: [],
     moves,
-    summary: { accuracy: { white: acc, black: acc }, estimatedRating: { white: null, black: null }, counts: { white: {}, black: {} }, keyMoments: [] },
+    summary: { accuracy: { white: acc, black: acc }, counts: { white: {}, black: {} }, keyMoments: [] },
   }
 }
 describe('weeklyReport', () => {

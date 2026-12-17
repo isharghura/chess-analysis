@@ -1,3 +1,4 @@
+import { gameRating } from '../analysis/accuracy'
 import type { MoveClass } from '../analysis/types'
 import { CLASS_META } from '../components/classMeta'
 import { formatEval } from '../lib/format'
@@ -44,11 +45,13 @@ export function gamePrompt(b: PromptInput): string {
   if (s) {
     const side = (c: 'white' | 'black') => {
       const acc = s.accuracy[c]
-      const est = s.estimatedRating[c]
+      // Only with a listed rating to start from: without one the estimate is too wide to coach on.
+      const rated = acc !== null && g[c].rating ? gameRating(acc, g[c].rating) : null
+      const est = rated && 'rating' in rated ? rated.rating : null
       const counts = COUNTED.map((cls) => [cls, s.counts[c][cls] ?? 0] as const)
         .filter(([, n]) => n > 0)
         .map(([cls, n]) => `${n} ${CLASS_META[cls].label.toLowerCase()}${n === 1 ? '' : cls === 'miss' ? 'es' : 's'}`)
-      return `${cap(c)}: accuracy ${acc === null ? '–' : `${acc.toFixed(1)}%`}${est ? `, plays like ~${est}` : ''}${counts.length ? `; ${counts.join(', ')}` : '; no mistakes'}.`
+      return `${cap(c)}: accuracy ${acc === null ? '–' : `${acc.toFixed(1)}%`}${est ? `, played this game like ~${est}` : ''}${counts.length ? `; ${counts.join(', ')}` : '; no mistakes'}.`
     }
     out.push('', 'Review:', side('white'), side('black'))
 

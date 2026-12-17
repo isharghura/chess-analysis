@@ -32,7 +32,7 @@ import type { PositionEval } from '../engine/types'
 import { parseInfo } from '../engine/uci'
 import { fenKey } from '../lib/chess'
 import { loadBook } from '../openings/book'
-import { estimateRating } from './accuracy'
+import { gameRating } from './accuracy'
 import { type LabelledGame, pct, scoreGames } from './benchmark'
 import { buildReview, movesToRecheck, parseGame, RECHECK_EXTRA_DEPTH, terminalEval } from './reviewGame'
 import { sacrificeValue } from './sacrifice'
@@ -463,6 +463,11 @@ describe.skipIf(!process.env.BENCH)('rating estimate vs chess.com ratings', () =
     // What accuracy is typical at a rating, to shift a known rating by how the game went.
     const typical = fitLinear(train.map((s) => [s.rating]), train.map((s) => s.accuracy))
     const error = (guess: (s: (typeof sides)[number]) => number) => Math.round(mean(test.map((s) => Math.abs(guess(s) - s.rating))))
+    const slope = onAccuracy([1]) - onAccuracy([0])
+    const range = (accuracy: number) => gameRating(accuracy) as { low: number; high: number }
+    const middle = (accuracy: number) => (range(accuracy).low + range(accuracy).high) / 2
+    const inRange = test.filter((s) => s.rating >= range(s.accuracy).low && s.rating <= range(s.accuracy).high).length
+    const shift = (s: (typeof sides)[number]) => (gameRating(s.accuracy, s.rating) as { rating: number }).rating - s.rating
     const corr = (a: number[], b: number[]) => {
       const [ma, mb] = [mean(a), mean(b)]
       const cov = mean(a.map((x, i) => (x - ma) * (b[i] - mb)))
@@ -471,7 +476,7 @@ describe.skipIf(!process.env.BENCH)('rating estimate vs chess.com ratings', () =
     console.log(
       [
         `${games.length} games: fitted on ${train.length} sides, scored on the other ${test.length}. Mean error in rating points:`,
-        `  the app's curve (estimateRating):        ${error((s) => estimateRating(s.accuracy))}`,
+        `  the middle of the app's range (gameRating): ${error((s) => middle(s.accuracy))}`,
         `  always the average rating (${Math.round(average)}):       ${error(() => average)}`,
         `  a line through our accuracy:             ${error((s) => onAccuracy([s.accuracy]))}`,
         `  a line through chess.com's accuracy:     ${error((s) => onTheirs([s.theirs]))}`,
@@ -479,6 +484,9 @@ describe.skipIf(!process.env.BENCH)('rating estimate vs chess.com ratings', () =
         `  the opponent's rating (when the PGN has it): ${error((s) => s.opponent)}`,
         `Correlation with rating: our accuracy ${corr(sides.map((s) => s.accuracy), sides.map((s) => s.rating)).toFixed(2)}, chess.com's ${corr(sides.map((s) => s.theirs), sides.map((s) => s.rating)).toFixed(2)}`,
         `Typical accuracy by rating: ${[600, 1000, 1400, 1800, 2200].map((r) => `${r}: ${typical([r]).toFixed(1)}`).join(', ')}`,
+        `Line through our accuracy: ${onAccuracy([0]).toFixed(0)} + ${slope.toFixed(1)} a point, so ${onAccuracy([75.5]).toFixed(0)} at 75.5`,
+        `The range the app gives without a listed rating holds ${pct(inRange, test.length)} of the players`,
+        `With a listed rating the app moves it by ${Math.round(mean(test.map((s) => Math.abs(shift(s)))))} points on average, ${Math.round(Math.max(...test.map((s) => Math.abs(shift(s)))))} at most`,
       ].join('\n'),
     )
   })

@@ -69,7 +69,6 @@ describe('review of the Opera Game', () => {
       moves.map((m) => `${m.ply}. ${m.san} ${m.cls}`).join('\n'),
       '\naccuracy',
       summary.accuracy,
-      summary.estimatedRating,
     )
   })
 })
