@@ -31,3 +31,6 @@ src/openings/book.json
 .env
 .env.*.local
 .env.local
+
+# Classification benchmark: downloaded data and cached evals
+.bench-cache/
