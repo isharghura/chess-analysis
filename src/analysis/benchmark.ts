@@ -14,6 +14,15 @@ export interface LabelledGame {
    * one brilliant move per game.
    */
   complete: boolean
+  /**
+   * For a game that isn't complete: the labels it does record every instance of.
+   * chess.com's events viewer marks only brilliant, great, mistake, miss and
+   * blunder, so a ply it leaves unmarked got none of those, and giving it one of
+   * them counts against us.
+   */
+  covers?: MoveClass[]
+  /** The data set the game came from, for a report per set. */
+  source?: string
 }
 
 export interface LabelScore {
@@ -21,11 +30,11 @@ export interface LabelScore {
   theirs: number
   /** Of those, how many we gave the same label. */
   agree: number
-  /** Plies we gave this label in complete games. */
+  /** Plies we gave this label where chess.com's verdict on it is known. */
   ours: number
   /** Of those, how many chess.com also gave it. */
   oursAgree: number
-  /** Plies we gave this label in incomplete games where chess.com's label is unknown. */
+  /** Plies we gave this label where chess.com's label is unknown. */
   oursUnchecked: number
 }
 
@@ -59,7 +68,7 @@ export function scoreGames(games: { game: LabelledGame; moves: MoveReview[] }[])
           agree++
         }
       }
-      if (game.complete || theirs) {
+      if (game.complete || theirs || game.covers?.includes(m.cls)) {
         ours.ours++
         if (theirs === m.cls) ours.oursAgree++
       } else {
