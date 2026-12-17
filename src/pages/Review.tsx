@@ -53,6 +53,7 @@ interface Variation {
 }
 
 const NO_REVIEWS: MoveReview[] = []
+const PROGRESS_MS = 250
 const RETRY_CLASSES = new Set<MoveClass>(['mistake', 'miss', 'blunder'])
 const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'])
 
@@ -124,16 +125,27 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       const lite = s.engine === 'lite' || s.engine === 'lite-single'
       const pool = lite ? getPool() : getFullPool()
       const engine = lite ? pool.urgentView() : pool
+      // Positions finish several times a second, and each update redraws the page (eval graph,
+      // eval bar, progress): pass them on a few times a second, so stepping through the moves
+      // already evaluated stays smooth while the rest are worked on.
+      let pending: { p: ReviewProgress; evals: PositionEval[] } | null = null
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const flush = () => {
+        timer = undefined
+        if (!pending || ctrl.signal.aborted) return
+        setProgress(pending.p)
+        setPartial(pending.evals)
+        pending = null
+      }
       const result = await reviewGame(
         parsed,
         { engine, depth: s.reviewDepth, useCloud: s.useCloud, useTablebase: s.useTablebase, concurrency: pool.size },
         (p, evals) => {
-          if (ctrl.signal.aborted) return
-          setProgress(p)
-          setPartial([...evals])
+          pending = { p, evals: [...evals] }
+          timer ??= setTimeout(flush, PROGRESS_MS)
         },
         ctrl.signal,
-      )
+      ).finally(() => clearTimeout(timer))
       if (ctrl.signal.aborted) return
       await db.analyses.put({
         gameId: game.id,
@@ -184,7 +196,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     let cancelled = false
     loadBook().then(() => {
       if (cancelled) return
-      const updated = applyDeeperEval(parsed, savedAnalysis.positions, ply, live.lines)
+      const updated = applyDeeperEval(parsed, savedAnalysis.positions, ply, live.lines, savedAnalysis.moves)
       if (updated) db.analyses.put({ ...savedAnalysis, ...updated })
     })
     return () => {
@@ -514,7 +526,10 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-                <div className="h-full bg-accent transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                <div
+                  className="h-full origin-left bg-accent transition-transform"
+                  style={{ transform: `scaleX(${progress.done / progress.total})` }}
+                />
               </div>
               <LoadingQuip />
               <div className="text-xs text-stone-500">

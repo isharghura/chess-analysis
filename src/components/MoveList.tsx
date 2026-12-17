@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef } from 'react'
-import type { MoveReview } from '../analysis/types'
+import { memo, useEffect, useRef, type RefObject } from 'react'
+import type { MoveClass, MoveReview } from '../analysis/types'
 import { ClassIcon } from './ClassIcon'
 import { scrollWithin } from '../lib/scroll'
 
@@ -30,23 +30,12 @@ export const MoveList = memo(function MoveList(props: {
     }
   }
 
-  const cell = (p?: number) => {
-    if (p === undefined) return <span />
-    const r = reviews?.[p - 1]
-    const isActive = p === ply
-    return (
-      <button
-        ref={isActive ? active : undefined}
-        onClick={() => props.onSelect(p)}
-        className={`flex items-center gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-[13px] ${
-          isActive ? 'bg-accent/25 font-semibold' : 'hover:bg-black/5 dark:hover:bg-white/5'
-        }`}
-      >
-        {r && <ClassIcon cls={r.cls} size={15} />}
-        <span>{sans[p - 1]}</span>
-      </button>
+  const cell = (p?: number) =>
+    p === undefined ? (
+      <span />
+    ) : (
+      <MoveCell ply={p} san={sans[p - 1]} cls={reviews?.[p - 1]?.cls} activeRef={p === ply ? active : undefined} onSelect={props.onSelect} />
     )
-  }
 
   return (
     <div className="grid grid-cols-[2.25rem_1fr_1fr] gap-y-0.5 text-sm">
@@ -58,5 +47,29 @@ export const MoveList = memo(function MoveList(props: {
         </div>
       ))}
     </div>
+  )
+})
+
+/** One move. Memoized: stepping changes two cells, not the whole list. */
+const MoveCell = memo(function MoveCell(props: {
+  ply: number
+  san: string
+  cls?: MoveClass
+  /** Set on the current move only. */
+  activeRef?: RefObject<HTMLButtonElement | null>
+  onSelect: (ply: number) => void
+}) {
+  const isActive = props.activeRef !== undefined
+  return (
+    <button
+      ref={props.activeRef}
+      onClick={() => props.onSelect(props.ply)}
+      className={`flex items-center gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-[13px] ${
+        isActive ? 'bg-accent/25 font-semibold' : 'hover:bg-black/5 dark:hover:bg-white/5'
+      }`}
+    >
+      {props.cls && <ClassIcon cls={props.cls} size={15} />}
+      <span>{props.san}</span>
+    </button>
   )
 })
