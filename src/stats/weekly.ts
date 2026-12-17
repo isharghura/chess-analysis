@@ -1,10 +1,19 @@
 import type { MoveClass } from '../analysis/types'
 import type { AnalysisRecord, GameRecord, PuzzleAttempt, TimeClass } from '../db/db'
+import { accountKey, type Account } from '../settings'
+import { isFriendGame } from '../import/owner'
 import { phaseOf, type Phase } from '../lib/chess'
 import { score, type Wdl } from '../stats/compute'
-import type { Achievement } from './achievements'
 
 const DAY = 86400_000
+
+/** Your own games: not friends', not bot games. With no accounts yet, every imported game counts. */
+export function myGames(all: GameRecord[], accounts: Account[]): GameRecord[] {
+  const owners = new Set(accounts.map(accountKey))
+  return all.filter(
+    (g) => g.userColor && !isFriendGame(g) && !g.id.startsWith('pgn:bot-') && (owners.size === 0 ? g.owner !== '' : owners.has(g.owner)),
+  )
+}
 
 /** Monday 00:00 (local time) of the week containing `t`. */
 export function weekStart(t: number): number {
@@ -28,7 +37,6 @@ export interface WeekReport {
   bestMove: { gameId: string; ply: number; san: string; cls: MoveClass; fenBefore: string; uci: string; opponent: string } | null
   mistakesByPhase: { phase: Phase; count: number } | null
   puzzlesSolved: number
-  badges: Achievement[]
 }
 
 const BEST_ORDER: MoveClass[] = ['brilliant', 'great']
@@ -54,7 +62,6 @@ export function weeklyReport(opts: {
   games: GameRecord[]
   analyses: Map<string, AnalysisRecord>
   puzzleAttempts?: PuzzleAttempt[]
-  achievements?: Achievement[]
   /** 0 = this week, 1 = last week, … */
   weeksAgo?: number
 }): WeekReport {
@@ -120,6 +127,5 @@ export function weeklyReport(opts: {
     bestMove,
     mistakesByPhase: worst ? { phase: worst[0], count: worst[1] } : null,
     puzzlesSolved: solved.size,
-    badges: (opts.achievements ?? []).filter((x) => x.unlocked && x.at !== undefined && x.at >= start && x.at < end),
   }
 }

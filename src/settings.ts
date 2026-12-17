@@ -39,8 +39,6 @@ export interface Settings {
   maiaModel: MaiaModel
   /** Rating used when the game has no ratings, or for the "custom" chip. */
   maiaRating: number
-  /** Show a pop-up when you unlock a badge. */
-  achievementPopups: 'on' | 'off'
 }
 
 const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2
@@ -70,7 +68,6 @@ export const DEFAULT_SETTINGS: Settings = {
   humanMoves: false,
   maiaModel: 'small',
   maiaRating: 1500,
-  achievementPopups: 'on',
 }
 
 interface SettingsStore extends Settings {
@@ -102,15 +99,16 @@ export const useSettings = create<SettingsStore>()(
     }),
     {
       name: 'chess-analysis-settings',
-      version: 6,
-      // v2 added `friends`. v6 removed sound: drop the old sound settings, and
-      // "silent" achievement pop-ups are now plain "on".
+      version: 7,
+      // v2 added `friends`. v6 removed sound: drop the old sound settings.
+      // v7 removed achievements: drop the pop-up setting.
       migrate: (state) => {
         const s = { ...(state as Record<string, unknown>) }
         s.friends ??= []
         delete s.soundSet
         delete s.volume
-        if (s.achievementPopups === 'silent') s.achievementPopups = 'on'
+        delete s.achievementPopups
+        localStorage.removeItem('achievements-seen')
         return s as unknown as SettingsStore
       },
     },

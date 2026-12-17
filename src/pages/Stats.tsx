@@ -7,8 +7,6 @@ import { RANGES, TIME_CLASSES } from '../stats/filters'
 import { Card, Figure, Empty, ChartTip, WdlText, WdlBar, WdlRow, TermList } from '../components/statsUi'
 import { MiniBoard, ResultStrip, ScoreHeatmap, WdlDonut, WdlLegend } from '../components/statsVisuals'
 import { InsightCards, PlaystyleCard } from '../components/PlaystyleCard'
-import { AchievementsCard } from '../components/Achievements'
-import { useAchievements } from '../achievements/useAchievements'
 import { insights } from '../stats/insights'
 import { playstyle } from '../stats/playstyle'
 import { db, type AnalysisRecord, type GameRecord, type TimeClass } from '../db/db'
@@ -109,14 +107,8 @@ export default function Stats() {
       ) : (
         <StatsBody games={games} analyses={analyses} timeClass={timeClass} />
       )}
-      <StatsAchievements />
     </div>
   )
-}
-
-function StatsAchievements() {
-  const a = useAchievements()
-  return a ? <AchievementsCard list={a.list} /> : null
 }
 
 function StatsBody({ games, analyses, timeClass }: { games: GameRecord[]; analyses: Map<string, AnalysisRecord>; timeClass: TimeClass | 'all' }) {
