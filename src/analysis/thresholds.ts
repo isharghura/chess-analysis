@@ -8,8 +8,12 @@ export const THRESHOLDS = {
   good: 0.05,
   inaccuracy: 0.1,
   mistake: 0.2,
-  /** Brilliant: near-best move that sacrifices at least this much material. */
-  brilliantMaxLoss: 0.02,
+  /**
+   * Brilliant: near-best move (losing at most this much) that sacrifices at least
+   * this much material. 0.05 rather than 0.02: at review depth the engine often
+   * ranks chess.com's brilliant sacrifices just below best.
+   */
+  brilliantMaxLoss: 0.05,
   brilliantMinSacrifice: 2,
   /** Brilliant: mover must not be worse than this afterwards. */
   brilliantMinWinAfter: 0.5,

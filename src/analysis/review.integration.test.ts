@@ -89,14 +89,14 @@ describe('a sacrifice a shallow search misses', () => {
       source: 'engine',
       lines: [
         { move: 'f7f6', pv: ['f7f6', 'e4c5', 'd6c5'], cp: -233 },
-        { move: 'd7f5', pv: ['d7f5', 'e2e3', 'f7f6'], cp: -177 },
+        { move: 'd7f5', pv: ['d7f5', 'e2e3', 'f7f6'], cp: -120 },
       ],
     }
-    evals[qf5 + 1] = { depth: 12, source: 'engine', lines: [{ move: 'e2e3', pv: ['e2e3', 'f7f6'], cp: -177 }] }
+    evals[qf5 + 1] = { depth: 12, source: 'engine', lines: [{ move: 'e2e3', pv: ['e2e3', 'f7f6'], cp: -120 }] }
 
-    // So at depth 12 Qf5 is only "good".
+    // So at depth 12 Qf5 looks like an inaccuracy (it loses more than a brilliant may).
     const shallow = buildReview(game, evals)
-    expect(shallow.moves[qf5].cls).toBe('good')
+    expect(shallow.moves[qf5].cls).toBe('inaccuracy')
     expect(shallow.moves[qf5].bestSan).toBe('f6')
 
     // The review's second look searches it deeper.

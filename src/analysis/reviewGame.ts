@@ -8,7 +8,7 @@ import { identifyOpening, isBookPosition, loadBook } from '../openings/book'
 import { estimateRating, gameAccuracy, moveAccuracy } from './accuracy'
 import { classifyMove } from './classify'
 import { coachText } from './coach'
-import { sacrificeValue } from './sacrifice'
+import { moveSacrifice } from './sacrifice'
 import { THRESHOLDS as T } from './thresholds'
 import type { MoveClass, MoveReview, ReviewSummary } from './types'
 import { winPercent } from './winChance'
@@ -141,7 +141,7 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
       playedIsBest,
       legalMoves,
       isBook: inBook,
-      sacrifice: nearBest ? sacrificeValue(move.before, move.after) : 0,
+      sacrifice: nearBest ? moveSacrifice(move.before, move.after, move.to, after.lines[0]?.pv) : 0,
       matingAfter: (mateAfter ?? 0) > 0,
       isRecapture,
       prevOpponentLoss: prevLoss,
@@ -227,7 +227,8 @@ export function movesToRecheck(evals: PositionEval[], moves: MoveReview[]): numb
     const loss = r.epBefore - r.epAfter
     if (loss > T.inaccuracy) return
     const nearTie = loss <= T.excellent && evals[i]?.lines[1]?.move === r.uci
-    if (nearTie || sacrificeValue(r.fenBefore, r.fenAfter) >= T.brilliantMinSacrifice) out.push(i)
+    const sacrifice = moveSacrifice(r.fenBefore, r.fenAfter, r.uci.slice(2, 4), evals[i + 1]?.lines[0]?.pv)
+    if (nearTie || sacrifice >= T.brilliantMinSacrifice) out.push(i)
   })
   return out
 }
