@@ -2,7 +2,8 @@ import { Chess } from 'chess.js'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { parseGame, reviewGame, whiteWin, type ReviewProgress } from '../analysis/reviewGame'
+import { applyDeeperEval, parseGame, reviewGame, whiteWin, type ReviewProgress } from '../analysis/reviewGame'
+import { loadBook } from '../openings/book'
 import type { MoveClass, MoveReview } from '../analysis/types'
 import { Board, type Promotion } from '../components/board/Board'
 import { ClassIcon } from '../components/ClassIcon'
@@ -157,6 +158,22 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   // Eval shown on the bar: live engine if running, else stored review eval.
   const storedEval = !variation ? positions[ply] : undefined
   const barScore = live.lines[0] ?? storedEval?.lines[0]
+
+  // When the live engine has searched this position deeper than the review did and
+  // prefers another move, its verdict replaces the saved one for the move played
+  // from here, so the arrow and that move's label always agree.
+  useEffect(() => {
+    if (!savedAnalysis || variation || retry || ply >= parsed.moves.length || live.lines.length === 0) return
+    let cancelled = false
+    loadBook().then(() => {
+      if (cancelled) return
+      const updated = applyDeeperEval(parsed, savedAnalysis.positions, ply, live.lines)
+      if (updated) db.analyses.put({ ...savedAnalysis, ...updated })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [savedAnalysis, variation, retry, ply, parsed, live.lines])
 
   // ---- Navigation ----
   const goto = useCallback(

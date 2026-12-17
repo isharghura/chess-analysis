@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { OPERA } from './fixtures'
+import { OPERA, QF5_GAME } from './fixtures'
 import { gameAccuracy, moveAccuracy, phaseAccuracy, phaseGrade } from './accuracy'
 import { phaseOf, START_FEN } from '../lib/chess'
 import { classifyMove, lossBand } from './classify'
@@ -109,6 +109,20 @@ describe('sacrifice detection', () => {
     const chess = new Chess(before)
     chess.move('fxg8=Q+')
     expect(sacrificeValue(before, chess.fen())).toBeLessThan(0)
+  })
+  it('counts a piece left en prise when another move would have saved it', () => {
+    // 12...Qf5 leaves the d8 rook to Bxd8 (the exchange); 12...f6 blocked the bishop.
+    const chess = new Chess()
+    chess.loadPgn(QF5_GAME)
+    const qf5 = chess.history({ verbose: true }).find((m) => m.san === 'Qf5')!
+    expect(sacrificeValue(qf5.before, qf5.after)).toBe(2)
+  })
+  it('does not count material no move could have saved', () => {
+    // Nc2+ forks king and rook: whichever way the king goes, the rook is lost.
+    const before = '4k3/8/8/8/8/8/2n5/R3K3 w - - 0 1'
+    const chess = new Chess(before)
+    chess.move('Kf2')
+    expect(sacrificeValue(before, chess.fen())).toBe(0)
   })
   it('scores a promotion taken for free as giving up only the pawn', () => {
     const before = '3r3k/2P5/8/8/8/8/8/7K w - - 0 1'
