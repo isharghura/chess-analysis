@@ -1,5 +1,6 @@
-// How often do our move labels match chess.com's Game Review? Opt-in and slow
-// the first time (it runs Stockfish on every position): `npm run bench:classify`.
+// How often do our move labels and accuracy match chess.com's Game Review? Opt-in
+// and slow the first time (it runs Stockfish on every position):
+// `npm run bench:classify` (labels) and `npm run bench:accuracy` (accuracy).
 // Evals are cached in .bench-cache/, so later runs only rerun the classifier,
 // which makes trying a threshold change take seconds. Like the app's review, it
 // searches depth 16 and then gives doubtful moves a deeper second look.
@@ -10,6 +11,8 @@
 //   It carries no license, so it is downloaded into .bench-cache/, not committed.
 // - Our own hand-copied reviews in src/analysis/benchmark-labels/*.json:
 //   { "pgn": "...", "labels": { "14": "great", ... }, "complete": true }
+// - For accuracy: recent reviewed games of the players in Chessigma's set, from
+//   chess.com's public API, which reports chess.com's accuracy for each side.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
@@ -237,6 +240,114 @@ describe.skipIf(!process.env.BENCH)('classification vs chess.com', () => {
         '',
         `chess.com brilliant, ours: ${confusion('brilliant')}`,
         `Report with every disagreement: ${join(CACHE, 'report.json')}`,
+      ].join('\n'),
+    )
+  })
+})
+
+interface ApiGame {
+  uuid: string
+  pgn: string
+  rated: boolean
+  rules: string
+  time_class: string
+  initial_setup?: string
+  accuracies?: { white: number; black: number }
+  white: { rating: number; username: string }
+  black: { rating: number; username: string }
+}
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+const BANDS = [0, 800, 1200, 1600, 2000, 4000]
+const PER_BAND = 60
+const band = (r: number) => BANDS.findIndex((b, i) => r >= b && r < BANDS[i + 1])
+
+/**
+ * Reviewed games with chess.com's accuracies: the latest month of every player in
+ * Chessigma's set, PER_BAND games per rating band. Fetched once into .bench-cache/.
+ */
+async function accuracyGames(): Promise<ApiGame[]> {
+  const file = join(CACHE, 'chesscom-accuracy-games.json')
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
+  const get = async (url: string) => {
+    const res = await fetch(url, { headers: { 'User-Agent': 'eloholic-benchmark' } })
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
+    return res.json()
+  }
+  const players = new Set<string>()
+  for (const g of await chessigmaGames())
+    for (const side of ['White', 'Black']) {
+      const name = new RegExp(`\\[${side} "([^"]+)"\\]`).exec(g.pgn)?.[1]
+      if (name) players.add(name.toLowerCase())
+    }
+  const found = new Map<string, ApiGame>()
+  for (const player of players) {
+    try {
+      const { archives } = (await get(`https://api.chess.com/pub/player/${encodeURIComponent(player)}/games/archives`)) as {
+        archives: string[]
+      }
+      if (!archives.length) continue
+      const { games } = (await get(archives[archives.length - 1])) as { games: ApiGame[] }
+      for (const g of games)
+        if (g.accuracies && g.rated && g.rules === 'chess' && (g.initial_setup ?? START) === START && g.time_class !== 'daily')
+          found.set(g.uuid, g)
+    } catch (e) {
+      console.log(`skipped ${player}: ${(e as Error).message}`)
+    }
+  }
+  const picked: ApiGame[] = []
+  const byBand = new Map<number, ApiGame[]>()
+  for (const g of [...found.values()].sort((a, b) => a.uuid.localeCompare(b.uuid))) {
+    const b = band((g.white.rating + g.black.rating) / 2)
+    const list = byBand.get(b) ?? []
+    if (list.length < PER_BAND && parseGame(g.pgn).moves.length >= 20) list.push(g)
+    byBand.set(b, list)
+  }
+  for (const list of byBand.values()) picked.push(...list)
+  writeFileSync(file, JSON.stringify(picked))
+  return picked
+}
+
+describe.skipIf(!process.env.BENCH)('accuracy vs chess.com', () => {
+  // Tried 2026-12-16: a win% curve whose slope depends on the player's rating
+  // (k = 0.00368 * scale * exp(tilt * (rating - 1500) / 1000)) gave no gain over
+  // lichess's fixed curve (mean error 7.76 at best vs 7.81), and the error showed
+  // no trend by rating. The gap is per-game disagreement plus our formula being
+  // harsher than chess.com's on bad games.
+  it("compares our game accuracy with chess.com's", { timeout: 3 * 60 * 60_000 }, async () => {
+    mkdirSync(CACHE, { recursive: true })
+    await loadBook()
+    const games = (await accuracyGames()).map((g) => ({ api: g, parsed: parseGame(g.pgn) }))
+    expect(games.length).toBeGreaterThan(0)
+    const pool = lazyPool()
+    const evals = await evaluate([...new Set(games.flatMap((g) => g.parsed.fens))], DEPTH, pool)
+    await pool.close()
+
+    const sides = games.flatMap(({ api, parsed }) => {
+      const { accuracy } = buildReview(parsed, parsed.fens.map((fen) => terminalEval(fen) ?? evals[fenKey(fen)])).summary
+      return (['white', 'black'] as const).map((side) => ({
+        rating: api[side].rating,
+        ours: accuracy[side] ?? 0,
+        theirs: api.accuracies![side],
+      }))
+    })
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length)
+    const bias = (rows: typeof sides) => {
+      const b = mean(rows.map((r) => r.ours - r.theirs))
+      return `${b >= 0 ? '+' : ''}${b.toFixed(1)} (${rows.length})`
+    }
+    const byRating = BANDS.slice(0, -1).map((lo, i) => `${lo}+ ${bias(sides.filter((r) => band(r.rating) === i))}`)
+    const byLevel = [0, 40, 60, 80].map((lo, i, all) => {
+      const hi = all[i + 1] ?? 101
+      return `${lo}-${Math.min(hi, 100)} ${bias(sides.filter((r) => r.ours >= lo && r.ours < hi))}`
+    })
+    writeFileSync(join(CACHE, 'accuracy-report.json'), JSON.stringify(sides, null, 2))
+    console.log(
+      [
+        `${games.length} games (${sides.length} sides), depth ${DEPTH}.`,
+        `Mean absolute error vs chess.com accuracy: ${mean(sides.map((r) => Math.abs(r.ours - r.theirs))).toFixed(2)}`,
+        `Ours minus chess.com, by player rating: ${byRating.join(', ')}`,
+        `Ours minus chess.com, by our accuracy: ${byLevel.join(', ')}`,
       ].join('\n'),
     )
   })
