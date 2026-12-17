@@ -89,13 +89,32 @@ describe('sacrifice detection', () => {
     chess.loadPgn(OPERA)
     const qb8 = chess.history({ verbose: true })[30]
     expect(qb8.san).toBe('Qb8+')
-    expect(sacrificeValue(qb8.before, qb8.after, qb8.captured)).toBeGreaterThanOrEqual(2)
+    expect(sacrificeValue(qb8.before, qb8.after)).toBeGreaterThanOrEqual(2)
   })
   it('does not count a defended trade', () => {
     // 1.e4 d5 2.exd5: pawn takes pawn, recapturable by queen, not a sacrifice
     const before = 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
     const after = 'rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2'
-    expect(sacrificeValue(before, after, 'p')).toBeLessThan(2)
+    expect(sacrificeValue(before, after)).toBeLessThan(2)
+  })
+  it('does not count a promotion the opponent can only trade off', () => {
+    // 32.h8=Q Rxh8 33.Rxh8+: the new queen is "lost" for a rook, but it was a pawn a move ago.
+    const before = '1kr5/1p4QP/p7/3p4/6P1/Pq6/1P6/K1b4R w - - 0 32'
+    const chess = new Chess(before)
+    chess.move('h8=Q')
+    expect(sacrificeValue(before, chess.fen())).toBeLessThan(2)
+  })
+  it('counts a capture-promotion as material won', () => {
+    const before = '6rk/5P2/8/8/8/8/8/K7 w - - 0 1'
+    const chess = new Chess(before)
+    chess.move('fxg8=Q+')
+    expect(sacrificeValue(before, chess.fen())).toBeLessThan(0)
+  })
+  it('scores a promotion taken for free as giving up only the pawn', () => {
+    const before = '3r3k/2P5/8/8/8/8/8/7K w - - 0 1'
+    const chess = new Chess(before)
+    chess.move('c8=Q')
+    expect(sacrificeValue(before, chess.fen())).toBe(1)
   })
 })
 
