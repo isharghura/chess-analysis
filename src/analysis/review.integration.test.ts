@@ -4,8 +4,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 import type { PositionEval } from '../engine/types'
 import { parseInfo } from '../engine/uci'
 import { loadBook } from '../openings/book'
-import { OPERA, QF5_GAME } from './fixtures'
-import { applyDeeperEval, buildReview, movesToRecheck, parseGame, RECHECK_EXTRA_DEPTH, terminalEval } from './reviewGame'
+import { OPERA } from './fixtures'
+import { applyDeeperEval, buildReview, movesToRecheck, parseGame, terminalEval } from './reviewGame'
 
 const require = createRequire(import.meta.url)
 
@@ -74,43 +74,46 @@ describe('review of the Opera Game', () => {
 })
 
 describe('a sacrifice a shallow search misses', () => {
-  it('becomes brilliant once its moves are searched deeper', { timeout: 120_000 }, async () => {
+  it('becomes brilliant once its moves are searched deeper', async () => {
     await loadBook()
-    const game = parseGame(QF5_GAME)
-    engine.newGame()
-    const evals: PositionEval[] = []
-    for (const fen of game.fens) evals.push(terminalEval(fen) ?? (await engine.search(fen, 12, 2)))
-    const qf5 = game.moves.findIndex((m) => m.san === 'Qf5')
-    // Depth 12 is a coin flip here (it depends on what's in the hash): pin the
-    // verdicts of the run that preferred 12...f6, as a background review saw them.
-    evals[qf5] = {
-      depth: 12,
-      source: 'engine',
-      lines: [
-        { move: 'f7f6', pv: ['f7f6', 'e4c5', 'd6c5'], cp: -233 },
-        { move: 'd7f5', pv: ['d7f5', 'e2e3', 'f7f6'], cp: -120 },
-      ],
-    }
-    evals[qf5 + 1] = { depth: 12, source: 'engine', lines: [{ move: 'e2e3', pv: ['e2e3', 'f7f6'], cp: -120 }] }
-
-    // So at depth 12 Qf5 looks like an inaccuracy (it loses more than a brilliant may).
+    // chess.com game 4544474758, 23.hxg6!! (chess.com: brilliant): White, rated 1791,
+    // leaves the e3 bishop to the f4 pawn. The evals are Stockfish's own at each depth.
+    const game = parseGame(
+      '[SetUp "1"]\n[FEN "2r3k1/pb1r2bp/1p1q2p1/n2Pp1NP/2P2p2/1P1BB2Q/P4P2/2R1K1R1 w - - 0 23"]\n[WhiteElo "1791"]\n\n23. hxg6',
+    )
+    // Depth 8 prefers 23.Ne4 and thinks it wins by nearly six pawns: no need for a sacrifice.
+    const evals: PositionEval[] = [
+      {
+        depth: 8,
+        source: 'engine',
+        lines: [
+          { move: 'g5e4', pv: ['g5e4', 'd6e7', 'e3d2'], cp: 594 },
+          { move: 'e3d2', pv: ['e3d2', 'b7d5', 'c4d5'], cp: 526 },
+        ],
+      },
+      { depth: 8, source: 'engine', lines: [{ move: 'h7h6', pv: ['h7h6', 'g5e4', 'd6a3'], cp: 486 }] },
+    ]
     const shallow = buildReview(game, evals)
-    expect(shallow.moves[qf5].cls).toBe('inaccuracy')
-    expect(shallow.moves[qf5].bestSan).toBe('f6')
+    expect(shallow.moves[0].cls).toBe('good')
+    expect(shallow.moves[0].bestSan).toBe('Ne4')
 
-    // The review's second look searches it deeper.
-    expect(movesToRecheck(evals, shallow.moves)).toContain(qf5)
-    const deeper = [...evals]
-    for (const p of [qf5, qf5 + 1]) deeper[p] = await engine.search(game.fens[p], 12 + RECHECK_EXTRA_DEPTH, 2)
-    expect(buildReview(game, deeper).moves[qf5].cls).toBe('brilliant')
+    // The review's second look searches it deeper, where hxg6 is the best move by a pawn and a half.
+    expect(movesToRecheck(evals, shallow.moves)).toEqual([0])
+    const lines = [
+      { cp: 567, pv: ['h5g6', 'h7h6', 'g5f7'], depth: 16 },
+      { cp: 421, pv: ['g5e4', 'd6e7', 'e3d2'], depth: 16 },
+    ]
+    const deeper: PositionEval[] = [
+      { depth: 16, source: 'engine', lines: lines.map((l) => ({ move: l.pv[0], pv: l.pv, cp: l.cp })) },
+      { depth: 16, source: 'engine', lines: [{ move: 'h7h6', pv: ['h7h6', 'g5f7', 'd6e7'], cp: 588 }] },
+    ]
+    expect(buildReview(game, deeper).moves[0].cls).toBe('brilliant')
 
     // A deeper live search of the position before it overrules the saved verdict too.
-    const live = await engine.search(game.fens[qf5], 12 + RECHECK_EXTRA_DEPTH, 2)
-    const lines = live.lines.map((l) => ({ cp: l.cp, mate: l.mate, pv: l.pv, depth: live.depth }))
-    const updated = applyDeeperEval(game, evals, qf5, lines)!
-    expect(updated.moves[qf5].cls).toBe('brilliant')
-    // ...but not when it is no deeper than the review, or agrees with it.
-    expect(applyDeeperEval(game, evals, qf5, lines.map((l) => ({ ...l, depth: 13 })))).toBeNull()
-    expect(applyDeeperEval(game, updated.positions, qf5, lines)).toBeNull()
+    const updated = applyDeeperEval(game, evals, 0, lines)!
+    expect(updated.moves[0].bestSan).toBe('hxg6')
+    // ...but not when it is barely deeper than the review, or agrees with it.
+    expect(applyDeeperEval(game, evals, 0, lines.map((l) => ({ ...l, depth: 9 })))).toBeNull()
+    expect(applyDeeperEval(game, updated.positions, 0, lines)).toBeNull()
   })
 })

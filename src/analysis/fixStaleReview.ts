@@ -2,24 +2,23 @@ import type { PositionEval } from '../engine/types'
 import { gameAccuracy } from './accuracy'
 import { lossBand } from './classify'
 import { coachText } from './coach'
-import { moveSacrifice } from './sacrifice'
+import { offeredMaterial } from './sacrifice'
 import { THRESHOLDS as T } from './thresholds'
 import type { MoveReview, ReviewSummary } from './types'
 import { whiteWin } from './winChance'
 
 /**
- * Reviews saved before promotions stopped counting as sacrifices can hold a
- * "brilliant" h8=Q. Re-check each saved brilliant against the current
- * sacrifice rule and demote the ones that no longer qualify, in place.
- * A demoted move gets the label its loss earns. Returns whether anything changed.
+ * Reviews saved under an older Brilliant rule can hold brilliants the current one
+ * rejects (a promotion such as h8=Q, a trade, a threat left standing). Re-check
+ * each saved brilliant against the current offer rule and demote the ones that no
+ * longer qualify, in place. A demoted move gets the label its loss earns.
+ * Returns whether anything changed.
  */
 export function demoteStaleBrilliants(review: { moves: MoveReview[]; summary: ReviewSummary }): boolean {
   let changed = false
-  review.moves.forEach((m, i) => {
+  review.moves.forEach((m) => {
     if (m.cls !== 'brilliant') return
-    // The next move's best line is the engine's line after this one.
-    const line = review.moves[i + 1]?.bestPv
-    if (moveSacrifice(m.fenBefore, m.fenAfter, m.uci.slice(2, 4), line) >= T.brilliantMinSacrifice) return
+    if (offeredMaterial(m.fenBefore, m.fenAfter, m.uci.slice(2, 4)) >= T.brilliantMinSacrifice) return
     const cls = m.bestUci === undefined || m.bestUci === m.uci ? 'best' : lossBand(Math.max(0, m.epBefore - m.epAfter))
     m.cls = cls
     m.coach = coachText({ cls, san: m.san, color: m.color, fenBefore: m.fenBefore, fenAfter: m.fenAfter })

@@ -4,8 +4,8 @@ import { OPERA, QF5_GAME } from './fixtures'
 import { formatGameRating, gameAccuracy, gameRating, moveAccuracy, phaseAccuracy, phaseGrade } from './accuracy'
 import { phaseOf, START_FEN } from '../lib/chess'
 import { classifyMove, lossBand } from './classify'
-import { moveSacrifice, sacrificeValue } from './sacrifice'
-import { winPercent } from './winChance'
+import { offeredMaterial, sacrificeValue } from './sacrifice'
+import { ratingScale, winPercent } from './winChance'
 
 describe('winPercent', () => {
   it('is 50 at equality and symmetric', () => {
@@ -84,7 +84,6 @@ describe('classification', () => {
     legalMoves: 30,
     isBook: false,
     sacrifice: 0,
-    matingAfter: false,
     isRecapture: false,
   }
   it('uses loss bands', () => {
@@ -92,6 +91,7 @@ describe('classification', () => {
     expect(lossBand(0.04)).toBe('good')
     expect(lossBand(0.08)).toBe('inaccuracy')
     expect(lossBand(0.15)).toBe('mistake')
+    expect(lossBand(0.25)).toBe('mistake')
     expect(lossBand(0.4)).toBe('blunder')
   })
   it('labels book, forced and best', () => {
@@ -100,18 +100,56 @@ describe('classification', () => {
     expect(classifyMove({ ...base, playedIsBest: true })).toBe('best')
   })
   it('labels an only move as great', () => {
-    expect(classifyMove({ ...base, playedIsBest: true, epBefore: 0.55, epAfter: 0.55, epSecond: 0.25 })).toBe('great')
+    const only = { ...base, playedIsBest: true, epBefore: 0.55, epAfter: 0.55, epSecond: 0.25 }
+    expect(classifyMove(only)).toBe('great')
+    // It need not change who is winning: the other moves only have to be clearly worse.
+    expect(classifyMove({ ...only, epBefore: 0.95, epAfter: 0.95, epSecond: 0.8 })).toBe('great')
     // ...but not a routine recapture
-    expect(classifyMove({ ...base, playedIsBest: true, epBefore: 0.55, epAfter: 0.55, epSecond: 0.25, isRecapture: true })).toBe('best')
+    expect(classifyMove({ ...only, isRecapture: true })).toBe('best')
+    // ...nor the best try in a position that stays lost.
+    expect(classifyMove({ ...only, epBefore: 0.3, epAfter: 0.3, epSecond: 0.1 })).toBe('best')
   })
   it('labels a sound sacrifice as brilliant', () => {
-    expect(classifyMove({ ...base, playedIsBest: true, epBefore: 0.6, epAfter: 0.62, sacrifice: 3 })).toBe('brilliant')
+    const sacrifice = { ...base, playedIsBest: true, epBefore: 0.6, epAfter: 0.62, sacrifice: 3 }
+    expect(classifyMove(sacrifice)).toBe('brilliant')
     // A sacrifice that leaves you worse is not brilliant.
-    expect(classifyMove({ ...base, epBefore: 0.6, epAfter: 0.3, sacrifice: 3 })).toBe('blunder')
+    expect(classifyMove({ ...base, epBefore: 0.6, epAfter: 0.2, sacrifice: 3 })).toBe('blunder')
+    // Nor one made when a quiet move was winning by five pawns anyway...
+    expect(classifyMove({ ...sacrifice, alternativeCp: 450 })).toBe('brilliant')
+    expect(classifyMove({ ...sacrifice, alternativeCp: 600 })).toBe('best')
+    // ...unless it forces mate.
+    expect(classifyMove({ ...sacrifice, alternativeCp: 600, mateAfter: 3 })).toBe('brilliant')
   })
   it('labels a failure to punish as a miss', () => {
     expect(classifyMove({ ...base, epBefore: 0.85, epAfter: 0.6, prevOpponentLoss: 0.3 })).toBe('miss')
-    expect(classifyMove({ ...base, epBefore: 0.85, epAfter: 0.6 })).toBe('blunder')
+    expect(classifyMove({ ...base, epBefore: 0.85, epAfter: 0.6 })).toBe('mistake')
+    // Handing the gift straight back is still a miss, wherever it leaves the game.
+    expect(classifyMove({ ...base, epBefore: 0.5, epAfter: 0.25, prevOpponentLoss: 0.3 })).toBe('miss')
+    // Giving back far more than the opponent handed over is a blunder of its own.
+    expect(classifyMove({ ...base, epBefore: 0.85, epAfter: 0.3, prevOpponentLoss: 0.12 })).toBe('blunder')
+  })
+  it('labels a quick mate passed up as a miss', () => {
+    const won = { ...base, epBefore: 1, epAfter: 0.96 }
+    expect(classifyMove({ ...won, mateBefore: 1 })).toBe('miss')
+    // Still mating, but in twice as many moves.
+    expect(classifyMove({ ...won, epAfter: 1, mateBefore: 1, mateAfter: 2 })).toBe('miss')
+    expect(classifyMove({ ...won, epAfter: 1, mateBefore: 2, mateAfter: 3 })).toBe('best')
+    // A long mate is not held against the mover.
+    expect(classifyMove({ ...won, mateBefore: 6 })).toBe('good')
+  })
+  it('judges a strong player on a steeper curve', () => {
+    expect(ratingScale()).toBe(1)
+    expect(ratingScale(1000)).toBe(1)
+    expect(ratingScale(400)).toBeCloseTo(0.7)
+    expect(ratingScale(3000)).toBeCloseTo(2)
+    expect(ratingScale(100)).toBe(0.6)
+    expect(ratingScale(3600)).toBe(2.2)
+    // Dropping from +1 to level: a mistake for a 2800, an inaccuracy for a 600.
+    const loss = (rating: number) => (winPercent({ cp: 100 }, ratingScale(rating)) - 50) / 100
+    expect(lossBand(loss(2800))).toBe('mistake')
+    expect(lossBand(loss(600))).toBe('inaccuracy')
+    expect(winPercent({ mate: 3 }, 2)).toBe(100)
+    expect(winPercent({ cp: 150 })).toBeCloseTo(winPercent({ cp: 150 }, 1))
   })
 })
 
@@ -166,45 +204,55 @@ describe('sacrifice detection', () => {
 })
 
 
-/** sacrificeValue and moveSacrifice for one move, given in SAN, and the engine's line after it in UCI. */
-function sacrifices(fen: string, san: string, line?: string[]) {
-  const chess = new Chess(fen)
-  const m = chess.move(san)
-  return { static: sacrificeValue(fen, m.after), withReply: moveSacrifice(fen, m.after, m.to, line) }
+/** offeredMaterial for one move, given in SAN. */
+function offered(fen: string, san: string) {
+  const m = new Chess(fen).move(san)
+  return offeredMaterial(fen, m.after, m.to)
 }
 
 // Positions from chess.com games, labelled by chess.com Game Review (Chessigma's benchmark).
-describe('sacrifice judged with the engine reply', () => {
-  it('counts a queen given for a rook, though the recapture wins a bishop back', () => {
-    // 11.Qxb8+!! (chess.com: brilliant) Bxb8 12.Bxb8.
-    const s = sacrifices('1r4k1/pQ1n1ppp/2pbpn2/q2p1b2/2PP4/2N1P1B1/PP3PPP/R3KBNR w KQ - 3 11', 'Qxb8+', ['d6b8', 'g3b8'])
-    expect(s.static).toBeLessThan(2)
-    expect(s.withReply).toBe(4)
+describe('material offered, as Brilliant counts it', () => {
+  it('counts a queen given for a rook', () => {
+    // 11.Qxb8+!! (chess.com: brilliant) Nxb8: the queen took a rook, and goes for nothing more.
+    expect(offered('1r4k1/pQ1n1ppp/2pbpn2/q2p1b2/2PP4/2N1P1B1/PP3PPP/R3KBNR w KQ - 3 11', 'Qxb8+')).toBe(9)
   })
-  it('counts the exchange given back when the reply takes the rook', () => {
+  it('counts the exchange given when the rook can be taken', () => {
     // 37...Rxf6!! (chess.com: brilliant) 38.gxf6: rook for bishop.
-    const s = sacrifices('4r1k1/5p2/1p2pBp1/p2p2P1/2n5/P4r2/4K3/R6R b - - 9 37', 'Rxf6', ['g5f6', 'c4d6'])
-    expect(s.static).toBeLessThan(2)
-    expect(s.withReply).toBe(2)
+    expect(offered('4r1k1/5p2/1p2pBp1/p2p2P1/2n5/P4r2/4K3/R6R b - - 9 37', 'Rxf6')).toBe(5)
   })
-  it('does not count an offer the opponent declines while the mover stays ahead', () => {
-    // 33.Bxg4: the bishop could be taken back, but 33...Kc7 leaves White a pawn up.
-    const s = sacrifices('r7/1n1k4/p1q1p1r1/1pPp1pb1/1P1P2p1/3QP1P1/R2NB2P/5R1K w - - 4 33', 'Bxg4', ['d7c7'])
-    expect(s.static).toBe(2)
-    expect(s.withReply).toBe(0)
+  it('counts a piece left to be taken while the mover plays elsewhere', () => {
+    // 23.hxg6!! (chess.com: brilliant) leaves the e3 bishop to the f4 pawn.
+    expect(offered('2r3k1/pb1r2bp/1p1q2p1/n2Pp1NP/2P2p2/1P1BB2Q/P4P2/2R1K1R1 w - - 0 23', 'hxg6')).toBe(2)
   })
-  it('falls back to the static check without a reply', () => {
-    const s = sacrifices('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16', 'Qb8+')
-    expect(s.withReply).toBe(s.static)
+  it('sees a queen left en prise', () => {
+    // Opera game, 16.Qb8+: the queen can be taken by the knight on d7.
+    const chess = new Chess()
+    chess.loadPgn(OPERA)
+    const qb8 = chess.history({ verbose: true })[30]
+    expect(offeredMaterial(qb8.before, qb8.after, qb8.to)).toBe(9)
   })
-  it('does not count an exchange won straight back', () => {
+  it('does not count a capture that wins more than it risks', () => {
     // Qxd7 Rxd7 Rxd7: the queen goes, but for two rooks.
-    const s = sacrifices('3r2k1/3r1ppp/8/8/8/8/3Q1PPP/3R2K1 w - - 0 1', 'Qxd7', ['d8d7', 'd1d7'])
-    expect(s.withReply).toBeLessThan(2)
+    expect(offered('3r2k1/3r1ppp/8/8/8/8/3Q1PPP/3R2K1 w - - 0 1', 'Qxd7')).toBe(0)
   })
-  it('does not count a plain trade', () => {
+  it('does not count a plain trade or a pawn', () => {
     // 1.e4 d5 2.exd5 Qxd5
-    expect(sacrifices('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'exd5', ['d8d5']).withReply).toBe(0)
+    expect(offered('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'exd5')).toBe(0)
+  })
+  it('does not count a promotion the opponent can only trade off', () => {
+    expect(offered('1kr5/1p4QP/p7/3p4/6P1/Pq6/1P6/K1b4R w - - 0 32', 'h8=Q')).toBe(0)
+  })
+  it('does not count a piece left behind when getting out of check', () => {
+    expect(offered('4k3/8/8/3p4/4N3/8/8/r3K3 w - - 0 1', 'Ke2')).toBe(0)
+  })
+  it('does not count a piece that can be won straight back', () => {
+    // 12...Qf5 leaves the d8 rook to Bxd8, and ...Rxd8 takes the bishop back. chess.com
+    // did call this one brilliant, but in the benchmark only about one such offer in
+    // five is, so the rule lets it go.
+    const chess = new Chess()
+    chess.loadPgn(QF5_GAME)
+    const qf5 = chess.history({ verbose: true }).find((m) => m.san === 'Qf5')!
+    expect(offeredMaterial(qf5.before, qf5.after, qf5.to)).toBe(0)
   })
 })
 

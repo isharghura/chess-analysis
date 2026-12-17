@@ -79,6 +79,8 @@ export function coachText(c: CoachInput): string {
   if (c.mateAfter !== undefined && c.mateAfter < 0) return `${c.san} allows mate in ${-c.mateAfter}.${better}`
   if (c.mateBefore !== undefined && c.mateBefore > 0 && !(c.mateAfter && c.mateAfter > 0))
     return `${c.san} misses mate in ${c.mateBefore}.${better}`
+  if (c.cls === 'miss' && c.mateBefore !== undefined && c.mateBefore > 0)
+    return `${c.san} still mates, but there was mate in ${c.mateBefore}.${better}`
 
   const after = new Chess(c.fenAfter)
   const hanging = hangingValue(after, c.color)

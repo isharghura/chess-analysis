@@ -11,10 +11,18 @@ export interface ClassifyInput {
   playedIsBest: boolean
   legalMoves: number
   isBook: boolean
-  /** Net material offered by the move (from sacrificeValue). */
+  /** Material the move offers (from offeredMaterial). */
   sacrifice: number
-  /** The engine sees forced mate for the mover after this move. */
-  matingAfter: boolean
+  /**
+   * Evaluation in centipawns, from the mover's side, of the best move other than
+   * the played one: the engine's second choice when the played move was its
+   * first, its first otherwise.
+   */
+  alternativeCp?: number
+  /** Moves to mate the mover had with best play, when there was a forced mate. */
+  mateBefore?: number
+  /** Moves to mate the mover has after the played move, when there still is one. */
+  mateAfter?: number
   /** The move recaptures on the square the opponent just captured on. */
   isRecapture: boolean
   /** Expected-points loss of the opponent's previous move, if any. */
@@ -29,8 +37,11 @@ export function lossBand(loss: number): MoveClass {
   return 'blunder'
 }
 
-/** 0 = losing, 1 = roughly equal, 2 = winning. */
-export const outcomeBand = (ep: number) => (ep < T.losing ? 0 : ep > T.winning ? 2 : 1)
+/** A quick forced mate was there and the move lost it, or at least doubled its length. */
+function missedMate(m: ClassifyInput): boolean {
+  if (m.mateBefore === undefined || m.mateBefore <= 0 || m.mateBefore > T.missMateIn) return false
+  return m.mateAfter === undefined || m.mateAfter <= 0 || m.mateAfter >= 2 * m.mateBefore
+}
 
 export function classifyMove(m: ClassifyInput): MoveClass {
   const loss = Math.max(0, m.epBefore - m.epAfter)
@@ -38,11 +49,12 @@ export function classifyMove(m: ClassifyInput): MoveClass {
   if (m.legalMoves === 1) return 'forced'
 
   const nearBest = m.playedIsBest || loss <= T.brilliantMaxLoss
+  const mating = (m.mateAfter ?? 0) > 0
   if (
     nearBest &&
     m.sacrifice >= T.brilliantMinSacrifice &&
     m.epAfter >= T.brilliantMinWinAfter &&
-    (m.epBefore < T.brilliantMaxWinBefore || m.matingAfter)
+    (mating || (m.alternativeCp ?? -Infinity) < T.brilliantMaxAlternativeCp)
   )
     return 'brilliant'
 
@@ -51,17 +63,19 @@ export function classifyMove(m: ClassifyInput): MoveClass {
     m.epSecond !== undefined &&
     !m.isRecapture &&
     m.epBefore - m.epSecond >= T.greatGap &&
-    outcomeBand(m.epAfter) > outcomeBand(m.epSecond)
+    m.epAfter >= T.greatMinWinAfter
   )
     return 'great'
 
-  if (m.playedIsBest || loss < 0.001) return 'best'
+  if (m.playedIsBest) return 'best'
+  if (missedMate(m)) return 'miss'
+  if (loss < 0.001) return 'best'
 
   if (
     m.prevOpponentLoss !== undefined &&
     m.prevOpponentLoss >= T.missOpponentLoss &&
     loss >= T.missLoss &&
-    m.epAfter >= T.missMinWinAfter
+    loss <= m.prevOpponentLoss + T.missGiveBack
   )
     return 'miss'
 

@@ -46,6 +46,50 @@ export function hangingValue(chess: Chess, side: Color): { value: number; square
   return best
 }
 
+/**
+ * What the side to move wins by trading on `square`: it takes with its cheapest
+ * legal capturer, the other side takes back the same way, and either may stop
+ * when going on would lose material.
+ */
+function exchangeGain(chess: Chess, square: Square): number {
+  let cheapest: { from: Square; promotion?: string; value: number } | null = null
+  for (const m of chess.moves({ verbose: true })) {
+    if (m.to !== square || !m.captured || m.isEnPassant()) continue
+    const value = PIECE_VALUE[m.piece] || 100
+    if (!cheapest || value < cheapest.value) cheapest = { from: m.from, promotion: m.promotion, value }
+  }
+  if (!cheapest) return 0
+  const taken = PIECE_VALUE[chess.get(square)!.type]
+  chess.move({ from: cheapest.from, to: square, promotion: cheapest.promotion })
+  const gain = taken - exchangeGain(chess, square)
+  chess.undo()
+  return Math.max(0, gain)
+}
+
+/**
+ * The most the side to move can win by trading on one square where the other
+ * side has a piece (not a pawn), and that square. A defended knight attacked by a
+ * pawn is 2; a queen that takes a defended rook and can be taken back is 4.
+ */
+export function exchangeOffer(fen: string, pawnsToo = false): { value: number; square: Square | null } {
+  const chess = new Chess(fen)
+  const enemy = chess.turn()
+  let best = { value: 0, square: null as Square | null }
+  const squares = new Set(
+    chess
+      .moves({ verbose: true })
+      .filter((m) => m.captured && (pawnsToo || m.captured !== 'p') && !m.isEnPassant())
+      .map((m) => m.to),
+  )
+  for (const square of squares) {
+    const p = chess.get(square)
+    if (!p || p.color === enemy) continue
+    const value = exchangeGain(chess, square)
+    if (value > best.value) best = { value, square }
+  }
+  return best
+}
+
 /** Total material `side` has on the board (king excluded). */
 function material(chess: Chess, side: Color): number {
   let total = 0
@@ -96,42 +140,35 @@ export function sacrificeValue(fenBefore: string, fenAfter: string): number {
   return Math.max(fresh, offered - Math.max(0, least))
 }
 
-/** The mover's material minus the opponent's. */
-function balance(chess: Chess, side: Color): number {
-  return material(chess, side) - material(chess, side === 'w' ? 'b' : 'w')
-}
-
 /**
- * What a move gives up, judged with the engine's line after it (UCI, the
- * opponent's best reply first) as well as the static check above. Measured
- * against chess.com's brilliant labels (npm run bench:classify):
- * - When the reply takes the piece that just moved and the mover is still behind
- *   after its own next move, the sacrifice is what the mover is down after the
- *   reply. 11.Qxb8+ Bxb8 12.Bxb8 gives a queen for a rook and then wins a bishop
- *   back: 4, where the static check calls it 1. An exchange won straight back
- *   (the mover is level or ahead again) is no sacrifice.
- * - A static offer doesn't count when the mover is still ahead after the reply,
- *   since nothing was given up: the opponent declined and the capture stands.
+ * Material a move offers, the way chess.com's Brilliant counts it (fitted to its
+ * labels, npm run bench:classify): the most the opponent can win by trading on
+ * one square that holds one of the mover's pieces (not a pawn), when that is more
+ * than the move itself won. Every chess.com brilliant in the benchmark leaves
+ * such an offer on the board. 0 when
+ * - the mover was in check: getting out of it with a piece hanging is no sacrifice,
+ * - the move won at least as much as it offers (by capturing or promoting), or
+ * - the piece on offer is not the one that moved, and once it is taken the mover
+ *   can win as much straight back: a trade, or a threat simply left standing.
  */
-export function moveSacrifice(fenBefore: string, fenAfter: string, to: string, line: string[] = []): number {
-  const offered = sacrificeValue(fenBefore, fenAfter)
-  const side = new Chess(fenBefore).turn()
-  const base = balance(new Chess(fenBefore), side)
-  const board = new Chess(fenAfter)
-  // What the mover is down right after the move (negative when it captured), after the reply, and after its next move.
-  const down = [base - balance(board, side)]
-  let taken = false
-  for (const uci of line.slice(0, 2)) {
-    try {
-      const m = board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
-      if (down.length === 1) taken = !!m.captured && m.to === to
-    } catch {
-      break // a line that doesn't fit the position
-    }
-    down.push(base - balance(board, side))
+export function offeredMaterial(fenBefore: string, fenAfter: string, to: string): number {
+  const before = new Chess(fenBefore)
+  if (before.inCheck()) return 0
+  const offer = exchangeOffer(fenAfter)
+  if (!offer.square) return 0
+  const after = new Chess(fenAfter)
+  const side = before.turn()
+  const enemy: Color = side === 'w' ? 'b' : 'w'
+  const won = material(before, enemy) - material(after, enemy) + material(after, side) - material(before, side)
+  if (won >= offer.value) return 0
+  if (offer.square !== to) {
+    // The opponent takes with its cheapest piece: what can the mover win back at once?
+    const capture = after
+      .moves({ verbose: true })
+      .filter((m) => m.to === offer.square && m.captured)
+      .sort((a, b) => (PIECE_VALUE[a.piece] || 100) - (PIECE_VALUE[b.piece] || 100))[0]
+    after.move(capture)
+    if (!after.isCheckmate() && exchangeOffer(after.fen(), true).value >= offer.value) return 0
   }
-  if (down.length === 1) return offered
-  const afterReply = Math.max(down[0], down[1])
-  const afterRegain = down[2] ?? down[1]
-  return Math.max(afterReply >= 0 ? offered : 0, taken && afterRegain >= 1 ? afterReply : 0)
+  return offer.value
 }

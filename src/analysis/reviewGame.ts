@@ -8,10 +8,10 @@ import { identifyOpening, isBookPosition, loadBook } from '../openings/book'
 import { gameAccuracy, moveAccuracy } from './accuracy'
 import { classifyMove } from './classify'
 import { coachText } from './coach'
-import { moveSacrifice } from './sacrifice'
+import { offeredMaterial } from './sacrifice'
 import { THRESHOLDS as T } from './thresholds'
 import type { MoveClass, MoveReview, ReviewSummary } from './types'
-import { whiteWin, winPercent } from './winChance'
+import { ratingScale, scoreToCp, whiteWin, winPercent } from './winChance'
 
 export interface ParsedGame {
   startFen: string
@@ -91,10 +91,10 @@ export async function evaluatePosition(fen: string, s: EvalSettings, ply = 0): P
   return result
 }
 
-const moverWin = (pe: PositionEval, color: 'w' | 'b', line = 0): number | undefined => {
+const moverWin = (pe: PositionEval, color: 'w' | 'b', line = 0, scale = 1): number | undefined => {
   const l = pe.lines[line]
   if (!l) return undefined
-  const w = winPercent({ cp: l.cp, mate: l.mate })
+  const w = winPercent({ cp: l.cp, mate: l.mate }, scale)
   return color === 'w' ? w : 100 - w
 }
 
@@ -109,14 +109,23 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
   const reviews: MoveReview[] = []
   let inBook = true
   let prevLoss: number | undefined
+  // Labels are judged on the win-chance curve for each player's rating; the stored
+  // expected points and the accuracy stay on the plain curve.
+  const scales = {
+    w: ratingScale(Number(game.headers.WhiteElo) || undefined),
+    b: ratingScale(Number(game.headers.BlackElo) || undefined),
+  }
 
   game.moves.forEach((move, i) => {
     const color = move.color
+    const scale = scales[color]
     const before = evals[i]
     const after = evals[i + 1]
     const epBefore = (moverWin(before, color) ?? 50) / 100
     const epAfter = (moverWin(after, color) ?? 50) / 100
-    const second = moverWin(before, color, 1)
+    const ratedBefore = (moverWin(before, color, 0, scale) ?? 50) / 100
+    const ratedAfter = (moverWin(after, color, 0, scale) ?? 50) / 100
+    const second = moverWin(before, color, 1, scale)
     const uci = moveToUci(move)
     const best = before.lines[0]
     const playedIsBest = !!best && best.move === uci
@@ -124,20 +133,24 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
     inBook = inBook && isBookPosition(move.after)
     const prev = game.moves[i - 1]
     const isRecapture = !!prev?.captured && !!move.captured && prev.to === move.to
+    const mateBefore = moverMate(before, color)
     const mateAfter = after.source === 'terminal' && after.lines[0]?.mate !== undefined ? 1 : moverMate(after, color)
-    // Only a near-best move can be brilliant, and the sacrifice check costs a scan
-    // of every legal move: skip it for the rest.
-    const nearBest = playedIsBest || epBefore - epAfter <= T.brilliantMaxLoss
+    // Only a near-best move can be brilliant, and the offer check costs a few scans
+    // of the legal moves: skip it for the rest.
+    const nearBest = playedIsBest || ratedBefore - ratedAfter <= T.brilliantMaxLoss
+    const other = before.lines[playedIsBest ? 1 : 0]
 
     const cls: MoveClass = classifyMove({
-      epBefore,
-      epAfter,
+      epBefore: ratedBefore,
+      epAfter: ratedAfter,
       epSecond: second === undefined ? undefined : second / 100,
       playedIsBest,
       legalMoves,
       isBook: inBook,
-      sacrifice: nearBest ? moveSacrifice(move.before, move.after, move.to, after.lines[0]?.pv) : 0,
-      matingAfter: (mateAfter ?? 0) > 0,
+      sacrifice: nearBest && !inBook ? offeredMaterial(move.before, move.after, move.to) : 0,
+      alternativeCp: other && (color === 'w' ? 1 : -1) * scoreToCp(other),
+      mateBefore,
+      mateAfter,
       isRecapture,
       prevOpponentLoss: prevLoss,
     })
@@ -169,11 +182,11 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
       bestUci: playedIsBest ? undefined : best?.move,
       bestPv: playedIsBest ? undefined : best?.pv,
       replyPv: after.lines[0]?.pv,
-      mateBefore: moverMate(before, color),
+      mateBefore,
       mateAfter,
     })
     reviews.push(review)
-    prevLoss = Math.max(0, epBefore - epAfter)
+    prevLoss = Math.max(0, ratedBefore - ratedAfter)
   })
 
   const whiteWins = evals.map(whiteWin)
@@ -218,8 +231,7 @@ export function movesToRecheck(evals: PositionEval[], moves: MoveReview[]): numb
     const loss = r.epBefore - r.epAfter
     if (loss > T.inaccuracy) return
     const nearTie = loss <= T.excellent && evals[i]?.lines[1]?.move === r.uci
-    const sacrifice = moveSacrifice(r.fenBefore, r.fenAfter, r.uci.slice(2, 4), evals[i + 1]?.lines[0]?.pv)
-    if (nearTie || sacrifice >= T.brilliantMinSacrifice) out.push(i)
+    if (nearTie || offeredMaterial(r.fenBefore, r.fenAfter, r.uci.slice(2, 4)) >= T.brilliantMinSacrifice) out.push(i)
   })
   return out
 }
