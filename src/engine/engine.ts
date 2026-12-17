@@ -38,6 +38,8 @@ export interface SearchOptions {
   infinite?: boolean
   multiPv?: number
   onInfo?: (lines: EngineLine[]) => void
+  /** A pool drops a queued search once this aborts. */
+  signal?: AbortSignal
 }
 
 interface Job extends SearchOptions {

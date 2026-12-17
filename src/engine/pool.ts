@@ -65,6 +65,12 @@ export class EnginePool implements Searcher {
       }
       if (!member) return
       const job = (this.urgent.shift() ?? this.queue.shift())!
+      if (job.opts.signal?.aborted) {
+        // Its review was cancelled while it waited: don't spend an engine on it.
+        this.idle.push(member)
+        job.reject(new DOMException('Search cancelled', 'AbortError'))
+        continue
+      }
       const m = member
       m.search(job.opts)
         .then(job.resolve, job.reject)

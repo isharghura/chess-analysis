@@ -29,6 +29,14 @@ export interface LiveLine {
 
 const NO_LINES: LiveLine[] = []
 
+/**
+ * Stockfish reports a new line many times a second, most of all in the first
+ * depths of a search. Each report re-renders the whole page (board, move list,
+ * eval graph), so they are passed on at most this often; the latest one always
+ * gets through.
+ */
+const UPDATE_MS = 100
+
 /** Continuously analyse `fen` while `enabled`; lines are from White's point of view. */
 export function useLiveAnalysis(fen: string | null, enabled: boolean) {
   const liveDepth = useSettings((s) => s.liveDepth)
@@ -66,16 +74,32 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
     setResult({ fen, lines: [] })
     setRunning(true)
     engine.stop()
+    let latest: EngineLine[] | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let lastFlush = 0
+    let closed = false
+    const flush = () => {
+      timer = undefined
+      if (closed || token.current !== my || !latest) return
+      lastFlush = performance.now()
+      setResult({ fen, lines: toWhite(latest) })
+      latest = null
+    }
     engine
       .search({
         fen,
         depth: liveDepth,
         multiPv: liveLines,
         onInfo: (ls) => {
-          if (token.current === my) setResult({ fen, lines: toWhite(ls) })
+          if (token.current !== my) return
+          latest = ls
+          if (timer !== undefined) return
+          timer = setTimeout(flush, Math.max(0, lastFlush + UPDATE_MS - performance.now()))
         },
       })
       .then(() => {
+        clearTimeout(timer)
+        flush()
         if (token.current === my) setRunning(false)
       })
       .catch((e: Error) => {
@@ -85,6 +109,8 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
         }
       })
     return () => {
+      closed = true
+      clearTimeout(timer)
       engine.stop()
     }
   }, [fen, enabled, liveDepth, liveLines, engineKey])

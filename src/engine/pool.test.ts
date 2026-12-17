@@ -66,4 +66,20 @@ describe('EnginePool', () => {
     expect(members[0].stopped).toBe(1)
     expect(pool.pending).toBe(0)
   })
+
+  it('drops a waiting search once its signal aborts, without touching other work', async () => {
+    const log: string[] = []
+    const { factory, members } = fakeFactory(log)
+    const pool = new EnginePool(1, { factory })
+    const ctrl = new AbortController()
+    pool.search({ fen: 'running', signal: ctrl.signal })
+    const dropped = pool.search({ fen: 'dropped', signal: ctrl.signal })
+    pool.search({ fen: 'other' })
+    ctrl.abort()
+    members[0].release('running')
+    await expect(dropped).rejects.toMatchObject({ name: 'AbortError' })
+    await tick()
+    expect(log).toEqual(['running', 'other'])
+    expect(members[0].stopped).toBe(0)
+  })
 })

@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import type { MoveReview } from '../analysis/types'
 import { ClassIcon } from './ClassIcon'
 import { scrollWithin } from '../lib/scroll'
 
-export function MoveList(props: {
+export const MoveList = memo(function MoveList(props: {
   sans: string[]
   reviews?: MoveReview[]
   ply: number
@@ -13,7 +13,9 @@ export function MoveList(props: {
   const { sans, reviews, ply } = props
   const active = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    scrollWithin(active.current)
+    // In the next frame, so following the move doesn't force a layout of its own.
+    const raf = requestAnimationFrame(() => scrollWithin(active.current))
+    return () => cancelAnimationFrame(raf)
   }, [ply])
 
   const offset = props.startsWithBlack ? 1 : 0
@@ -57,4 +59,4 @@ export function MoveList(props: {
       ))}
     </div>
   )
-}
+})

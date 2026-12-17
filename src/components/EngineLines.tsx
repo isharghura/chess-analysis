@@ -1,5 +1,26 @@
+import { memo } from 'react'
 import { formatEval } from '../lib/format'
 import { uciLineToSan } from '../lib/chess'
+
+const SHOWN_MOVES = 10
+
+/**
+ * Lines are redrawn several times a second while the engine thinks, and turning
+ * one into SAN replays it with chess.js, so conversions are kept. Most redraws
+ * repeat lines already seen: the other lines of a MultiPV set, or the same line
+ * at a new depth.
+ */
+const sanCache = new Map<string, string[]>()
+function lineSan(fen: string, pv: string[]): string[] {
+  const key = `${fen}|${pv.slice(0, SHOWN_MOVES).join(' ')}`
+  let san = sanCache.get(key)
+  if (!san) {
+    san = uciLineToSan(fen, pv, SHOWN_MOVES)
+    if (sanCache.size >= 500) sanCache.clear()
+    sanCache.set(key, san)
+  }
+  return san
+}
 
 export interface DisplayLine {
   cp?: number
@@ -8,7 +29,7 @@ export interface DisplayLine {
 }
 
 /** Engine lines with White-POV scores; click a line to play it out. */
-export function EngineLines(props: {
+export const EngineLines = memo(function EngineLines(props: {
   fen: string
   lines: DisplayLine[]
   depth?: number
@@ -27,7 +48,7 @@ export function EngineLines(props: {
       </div>
       {props.lines.length === 0 && <div className="text-xs text-stone-500">Thinking…</div>}
       {props.lines.map((l, i) => {
-        const san = uciLineToSan(props.fen, l.pv, 10)
+        const san = lineSan(props.fen, l.pv)
         const moveNo = Number(props.fen.split(' ')[5] || 1)
         const blackFirst = props.fen.split(' ')[1] === 'b'
         return (
@@ -58,4 +79,4 @@ export function EngineLines(props: {
       })}
     </div>
   )
-}
+})
