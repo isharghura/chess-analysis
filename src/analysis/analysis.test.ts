@@ -4,7 +4,7 @@ import { OPERA, QF5_GAME } from './fixtures'
 import { gameAccuracy, moveAccuracy, phaseAccuracy, phaseGrade } from './accuracy'
 import { phaseOf, START_FEN } from '../lib/chess'
 import { classifyMove, lossBand } from './classify'
-import { sacrificeValue } from './sacrifice'
+import { moveSacrifice, sacrificeValue } from './sacrifice'
 import { winPercent } from './winChance'
 
 describe('winPercent', () => {
@@ -132,6 +132,48 @@ describe('sacrifice detection', () => {
   })
 })
 
+
+/** sacrificeValue and moveSacrifice for one move, given in SAN, and the engine's line after it in UCI. */
+function sacrifices(fen: string, san: string, line?: string[]) {
+  const chess = new Chess(fen)
+  const m = chess.move(san)
+  return { static: sacrificeValue(fen, m.after), withReply: moveSacrifice(fen, m.after, m.to, line) }
+}
+
+// Positions from chess.com games, labelled by chess.com Game Review (Chessigma's benchmark).
+describe('sacrifice judged with the engine reply', () => {
+  it('counts a queen given for a rook, though the recapture wins a bishop back', () => {
+    // 11.Qxb8+!! (chess.com: brilliant) Bxb8 12.Bxb8.
+    const s = sacrifices('1r4k1/pQ1n1ppp/2pbpn2/q2p1b2/2PP4/2N1P1B1/PP3PPP/R3KBNR w KQ - 3 11', 'Qxb8+', ['d6b8', 'g3b8'])
+    expect(s.static).toBeLessThan(2)
+    expect(s.withReply).toBe(4)
+  })
+  it('counts the exchange given back when the reply takes the rook', () => {
+    // 37...Rxf6!! (chess.com: brilliant) 38.gxf6: rook for bishop.
+    const s = sacrifices('4r1k1/5p2/1p2pBp1/p2p2P1/2n5/P4r2/4K3/R6R b - - 9 37', 'Rxf6', ['g5f6', 'c4d6'])
+    expect(s.static).toBeLessThan(2)
+    expect(s.withReply).toBe(2)
+  })
+  it('does not count an offer the opponent declines while the mover stays ahead', () => {
+    // 33.Bxg4: the bishop could be taken back, but 33...Kc7 leaves White a pawn up.
+    const s = sacrifices('r7/1n1k4/p1q1p1r1/1pPp1pb1/1P1P2p1/3QP1P1/R2NB2P/5R1K w - - 4 33', 'Bxg4', ['d7c7'])
+    expect(s.static).toBe(2)
+    expect(s.withReply).toBe(0)
+  })
+  it('falls back to the static check without a reply', () => {
+    const s = sacrifices('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16', 'Qb8+')
+    expect(s.withReply).toBe(s.static)
+  })
+  it('does not count an exchange won straight back', () => {
+    // Qxd7 Rxd7 Rxd7: the queen goes, but for two rooks.
+    const s = sacrifices('3r2k1/3r1ppp/8/8/8/8/3Q1PPP/3R2K1 w - - 0 1', 'Qxd7', ['d8d7', 'd1d7'])
+    expect(s.withReply).toBeLessThan(2)
+  })
+  it('does not count a plain trade', () => {
+    // 1.e4 d5 2.exd5 Qxd5
+    expect(sacrifices('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'exd5', ['d8d5']).withReply).toBe(0)
+  })
+})
 
 describe('phases', () => {
   const endgameFen = '8/5k2/8/3R4/8/2B5/5K2/8 w - - 0 50'

@@ -95,3 +95,43 @@ export function sacrificeValue(fenBefore: string, fenAfter: string): number {
   }
   return Math.max(fresh, offered - Math.max(0, least))
 }
+
+/** The mover's material minus the opponent's. */
+function balance(chess: Chess, side: Color): number {
+  return material(chess, side) - material(chess, side === 'w' ? 'b' : 'w')
+}
+
+/**
+ * What a move gives up, judged with the engine's line after it (UCI, the
+ * opponent's best reply first) as well as the static check above. Measured
+ * against chess.com's brilliant labels (npm run bench:classify):
+ * - When the reply takes the piece that just moved and the mover is still behind
+ *   after its own next move, the sacrifice is what the mover is down after the
+ *   reply. 11.Qxb8+ Bxb8 12.Bxb8 gives a queen for a rook and then wins a bishop
+ *   back: 4, where the static check calls it 1. An exchange won straight back
+ *   (the mover is level or ahead again) is no sacrifice.
+ * - A static offer doesn't count when the mover is still ahead after the reply,
+ *   since nothing was given up: the opponent declined and the capture stands.
+ */
+export function moveSacrifice(fenBefore: string, fenAfter: string, to: string, line: string[] = []): number {
+  const offered = sacrificeValue(fenBefore, fenAfter)
+  const side = new Chess(fenBefore).turn()
+  const base = balance(new Chess(fenBefore), side)
+  const board = new Chess(fenAfter)
+  // What the mover is down right after the move (negative when it captured), after the reply, and after its next move.
+  const down = [base - balance(board, side)]
+  let taken = false
+  for (const uci of line.slice(0, 2)) {
+    try {
+      const m = board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+      if (down.length === 1) taken = !!m.captured && m.to === to
+    } catch {
+      break // a line that doesn't fit the position
+    }
+    down.push(base - balance(board, side))
+  }
+  if (down.length === 1) return offered
+  const afterReply = Math.max(down[0], down[1])
+  const afterRegain = down[2] ?? down[1]
+  return Math.max(afterReply >= 0 ? offered : 0, taken && afterRegain >= 1 ? afterReply : 0)
+}
