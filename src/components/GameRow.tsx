@@ -34,7 +34,7 @@ export function GameRow({ game, analysed }: { game: GameRecord; analysed?: boole
         </div>
       </div>
       <div className="hidden min-w-0 text-sm text-stone-500 sm:block">
-        <div className="truncate">{game.opening ?? '—'}</div>
+        <div className="truncate">{game.opening ?? '-'}</div>
         <div className="text-xs">
           {game.timeClass} · {Math.ceil(game.plies / 2)} moves · {game.platform === 'chesscom' ? 'chess.com' : game.platform}
         </div>

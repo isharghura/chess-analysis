@@ -595,7 +595,7 @@ function PairedWdl({ label, a, b, names }: { label: string; a: Wdl; b: Wdl; name
     <div className="grid grid-cols-[6rem_1fr_7.5rem] items-center gap-3 text-sm">
       <span className="truncate text-stone-500">{name}</span>
       <WdlBar w={w} />
-      <span className="text-right text-xs tabular-nums text-stone-500">{total(w) ? `${score(w).toFixed(0)}% · ${total(w)} games` : '—'}</span>
+      <span className="text-right text-xs tabular-nums text-stone-500">{total(w) ? `${score(w).toFixed(0)}% · ${total(w)} games` : '-'}</span>
     </div>
   )
   return (
@@ -636,7 +636,7 @@ function OnlyList({ title, rows }: { title: string; rows: OpeningRow[] }) {
   return (
     <div>
       <div className="mb-1 text-xs font-medium text-stone-500">{title}</div>
-      {rows.length === 0 && <div className="text-sm text-stone-500">—</div>}
+      {rows.length === 0 && <div className="text-sm text-stone-500">-</div>}
       {rows.map((r) => (
         <div key={`${r.color}|${r.name}`} className="flex justify-between text-sm">
           <span className="truncate">

@@ -19,7 +19,7 @@ const files = [
   'stockfish-19-single.js',
 ]
 for (const f of files) {
-  if (!existsSync(join(src, f))) throw new Error(`missing engine file ${f} — run npm install`)
+  if (!existsSync(join(src, f))) throw new Error(`missing engine file ${f}. Run npm install`)
   copyFileSync(join(src, f), join(out, f))
 }
 console.log(`copied ${files.length} engine files to public/engines`)

@@ -92,7 +92,7 @@ describe('sacrifice detection', () => {
     expect(sacrificeValue(qb8.before, qb8.after, qb8.captured)).toBeGreaterThanOrEqual(2)
   })
   it('does not count a defended trade', () => {
-    // 1.e4 d5 2.exd5: pawn takes pawn, recapturable by queen — not a sacrifice
+    // 1.e4 d5 2.exd5: pawn takes pawn, recapturable by queen, not a sacrifice
     const before = 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
     const after = 'rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2'
     expect(sacrificeValue(before, after, 'p')).toBeLessThan(2)
