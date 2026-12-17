@@ -9,6 +9,7 @@ import { fetchOpeningPuzzle } from '../puzzles/lichessPuzzles'
 import { accountKey, useSettings } from '../settings'
 import { openingStats } from '../stats/compute'
 import { LoadingQuip } from '../components/LoadingQuip'
+import { track } from '../lib/analytics'
 
 type Mode = { kind: 'mine'; filter: 'tactic' | 'drill' | 'due' } | { kind: 'opening'; family: string; color: 'white' | 'black' }
 
@@ -274,6 +275,7 @@ function Trainer({ mode, onExit }: { mode: Mode; onExit: () => void }) {
     if (!puzzle) return
     setCount((c) => c + 1)
     await db.puzzleAttempts.add({ puzzleId: puzzle.id, at: Date.now(), success })
+    track('puzzle_attempted', { success, source: puzzle.source, kind: puzzle.kind })
     if (puzzle.rating) updateRating(puzzle.rating, success)
     if (puzzle.source === 'mine') {
       await db.puzzles.update(puzzle.id, schedule(puzzle, success))

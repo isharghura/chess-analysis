@@ -12,6 +12,7 @@ import { useWakeLock } from '../lib/wakeLock'
 import { loadMaia, predictMaia, useMaiaStatus } from '../maia/client'
 import { botGameRecord, clockOf, outcomeOf, pickMove, thinkTime, TIME_CONTROLS, type Outcome } from '../play/bot'
 import { accountKey, useSettings } from '../settings'
+import { track } from '../lib/analytics'
 
 interface Setup {
   botRating: number
@@ -107,6 +108,7 @@ export default function PlayPage() {
       })
       setGame({ ...g, outcome, savedId: g.sans.length >= 2 ? rec.id : undefined })
       if (g.sans.length >= 2) await db.games.put(rec)
+      track('bot_game_finished', { bot_rating: g.botRating, time_control: g.tc, moves: g.sans.length })
     },
     [myRating],
   )

@@ -10,6 +10,7 @@ import { loadBook } from '../openings/book'
 import { useSettings, type Account } from '../settings'
 import { isFriendGame } from '../import/owner'
 import { GameRow } from '../components/GameRow'
+import { track } from '../lib/analytics'
 
 export default function Home() {
   const navigate = useNavigate()
@@ -34,6 +35,7 @@ export default function Home() {
       await loadBook()
       const g = gameFromPgn(pgn)
       await db.games.put(g)
+      track('pgn_pasted')
       navigate(`/review/${encodeURIComponent(g.id)}`)
     } catch (e) {
       setPgnError((e as Error).message || 'Could not read that PGN')

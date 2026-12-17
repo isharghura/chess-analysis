@@ -3,6 +3,7 @@ import { useSettings, type Account } from '../settings'
 import { importChesscom } from './chesscom'
 import { importLichess } from './lichess'
 import type { ImportProgress } from './types'
+import { track } from '../lib/analytics'
 
 interface ImportState {
   running: (Account & { friend?: boolean }) | null
@@ -38,6 +39,7 @@ export const useImport = create<ImportState>((set, get) => ({
       if (friend) useSettings.getState().addFriend(account)
       else useSettings.getState().addAccount(account)
       set({ lastResult: { account, count } })
+      track('games_imported', { platform: account.platform, games: count, friend })
       return count
     } catch (e) {
       const err = e as Error

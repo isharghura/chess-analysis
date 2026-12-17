@@ -28,6 +28,7 @@ import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
 import { formatEval, pct } from '../lib/format'
 import { useSwipe } from '../lib/swipe'
 import { useWakeLock } from '../lib/wakeLock'
+import { track } from '../lib/analytics'
 import { encodeShare, shareUrl } from '../share/share'
 import { useSettings } from '../settings'
 import type { DrawShape } from '@lichess-org/chessground/draw'
@@ -127,6 +128,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         createdAt: Date.now(),
         ...result,
       })
+      track('game_reviewed', { platform: game.platform, engine: engine.flavor, depth: s.reviewDepth, moves: parsed.fens.length - 1 })
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message)
     } finally {
@@ -451,7 +453,10 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           {(['review', 'moves', 'coach'] as const).map((t) => (
             <button
               key={t}
-              onClick={() => setTab(t)}
+              onClick={() => {
+                if (t === 'coach' && tab !== 'coach') track('coach_opened')
+                setTab(t)
+              }}
               className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-semibold capitalize ${tab === t ? 'border-b-2 border-accent' : 'text-stone-500'}`}
             >
               {t === 'review' ? 'Game Review' : t === 'moves' ? 'Moves' : 'Coach'}
