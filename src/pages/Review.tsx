@@ -17,7 +17,6 @@ import { ReviewSummary } from '../components/ReviewSummary'
 import { LoadingQuip } from '../components/LoadingQuip'
 import { moveQuip } from '../lib/quips'
 import { CoachPanel } from '../components/CoachPanel'
-import { checkAchievementsSoon } from '../achievements/store'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
 import { gamePrompt } from '../coach/prompt'
 import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
@@ -128,7 +127,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         createdAt: Date.now(),
         ...result,
       })
-      checkAchievementsSoon()
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message)
     } finally {

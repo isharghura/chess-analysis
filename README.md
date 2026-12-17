@@ -36,9 +36,7 @@ Stockfish runs in your browser via WebAssembly. Your data stays in your browser 
   - Pick a rating (600–2600) and the bot plays the moves real players at that rating tend to play, mistakes included. It samples from Maia-3's predictions.
   - Optional clock (1 min to 15|10), take-backs in untimed games, rematch.
   - Finished games are saved with clock data, one click from a full review. They don't count toward your stats.
-- **Achievements and weekly report**:
-  - 21 badges in bronze, silver and gold, from *Brilliant!* and *Clean sheet* to *Comeback kid*, *Giant slayer*, *Holy hell* (en passant) and *Night owl*. Locked badges show your progress, and a toast pops up when you earn one.
-  - **Your week** on the home page: results, accuracy and rating change against last week, your move of the week on a mini board, where your mistakes happen, puzzles solved and badges earned. Step back through earlier weeks.
+- **Your week** on the home page: results, accuracy and rating change against last week, your move of the week on a mini board, where your mistakes happen and puzzles solved. Step back through earlier weeks.
 - **Import**:
   - chess.com and lichess by username, with incremental sync.
   - Or paste a PGN.
@@ -82,7 +80,6 @@ npm run build
 | `src/maia/` | Maia-3 input/output encoding, onnxruntime-web worker, model download and cache |
 | `src/import/` | chess.com and lichess importers, PGN helpers |
 | `src/stats/` | Pure stats functions |
-| `src/achievements/` | Badge rules, the weekly report and unlock toasts (pure functions over your games) |
 | `src/play/` | The Maia bot: move sampling, think time, results and saved games |
 | `src/puzzles/` | Puzzle generation from your games, lichess opening puzzles |
 | `src/db/` | Dexie (IndexedDB) schema, export and import |

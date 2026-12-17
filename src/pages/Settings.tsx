@@ -207,22 +207,6 @@ export default function SettingsPage() {
         </Row>
       </Section>
 
-      <Section title="Notifications">
-        <Row label="Achievement pop-ups" note="Badges unlocked while games import or review are shown together at the end.">
-          <div className="flex gap-1">
-            {(['on', 'off'] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => s.set({ achievementPopups: m })}
-                className={`btn capitalize ${s.achievementPopups === m ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        </Row>
-      </Section>
-
       <Section title="Appearance">
         <Row label="Theme">
           <div className="flex gap-1">

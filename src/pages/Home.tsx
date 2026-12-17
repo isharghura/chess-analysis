@@ -1,9 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAchievements } from '../achievements/useAchievements'
-import { weeklyReport } from '../achievements/report'
-import { WeeklyReportCard } from '../components/Achievements'
+import { myGames, weeklyReport } from '../stats/weekly'
+import { WeeklyReportCard } from '../components/WeeklyReport'
 import { db } from '../db/db'
 import { useImport } from '../import/importStore'
 import { gameFromPgn } from '../import/pgn'
@@ -149,14 +148,21 @@ export default function Home() {
 }
 
 function HomeWeek() {
-  const a = useAchievements()
+  const all = useLiveQuery(() => db.games.toArray(), [])
+  const analyses = useLiveQuery(() => db.analyses.toArray(), [])
+  const attempts = useLiveQuery(() => db.puzzleAttempts.toArray(), [])
+  const accounts = useSettings((s) => s.accounts)
   const [weeksAgo, setWeeksAgo] = useState(0)
   // The report is for "now"; fixed per page load.
   const [now] = useState(() => Date.now())
+  const games = useMemo(() => (all ? myGames(all, accounts) : null), [all, accounts])
   const report = useMemo(
-    () => (a ? weeklyReport({ now, weeksAgo, games: a.input.games, analyses: a.input.analyses, puzzleAttempts: a.input.puzzleAttempts, achievements: a.list }) : null),
-    [a, now, weeksAgo],
+    () =>
+      games && analyses && attempts
+        ? weeklyReport({ now, weeksAgo, games, analyses: new Map(analyses.map((a) => [a.gameId, a])), puzzleAttempts: attempts })
+        : null,
+    [games, analyses, attempts, now, weeksAgo],
   )
-  if (!a || a.input.games.length === 0 || !report) return null
+  if (!games || games.length === 0 || !report) return null
   return <WeeklyReportCard r={report} onPrev={() => setWeeksAgo((w) => w + 1)} onNext={() => setWeeksAgo((w) => Math.max(0, w - 1))} canNext={weeksAgo > 0} />
 }
