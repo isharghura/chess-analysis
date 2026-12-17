@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import type { MoveClass, MoveReview } from '../analysis/types'
-import { centerWithinX } from '../lib/scroll'
 import { ClassIcon } from './ClassIcon'
 import { CLASS_META } from './classMeta'
 
@@ -11,7 +10,7 @@ const FLAGGED = new Set<MoveClass>(['brilliant', 'great', 'inaccuracy', 'mistake
  * The game as one scrolling line of moves, for phones, where the full move list is below the fold.
  * Follows the current move; tap a move to jump to it. Swipes on it scroll it rather than step the board.
  */
-export function MoveStrip(props: {
+export const MoveStrip = memo(function MoveStrip(props: {
   sans: string[]
   reviews?: MoveReview[]
   ply: number
@@ -22,13 +21,20 @@ export function MoveStrip(props: {
   const box = useRef<HTMLDivElement>(null)
   const active = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (ply === 0) box.current?.scrollTo({ left: 0 })
-    else centerWithinX(active.current)
+    // Measure in the next frame, when the browser lays the page out anyway, rather than forcing a layout now.
+    const raf = requestAnimationFrame(() => {
+      const b = box.current
+      // Hidden on wide screens: nothing to scroll.
+      if (!b || b.clientWidth === 0) return
+      const a = active.current
+      b.scrollLeft = ply === 0 || !a ? 0 : a.offsetLeft + a.offsetWidth / 2 - b.clientWidth / 2
+    })
+    return () => cancelAnimationFrame(raf)
   }, [ply])
 
   const offset = props.startsWithBlack ? 1 : 0
   return (
-    <div ref={box} data-no-swipe className="no-scrollbar flex items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 font-mono text-[13px]">
+    <div ref={box} data-no-swipe className="no-scrollbar relative flex items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 font-mono text-[13px]">
       {sans.map((san, i) => {
         const p = i + 1
         const idx = i + offset
@@ -52,4 +58,4 @@ export function MoveStrip(props: {
       })}
     </div>
   )
-}
+})

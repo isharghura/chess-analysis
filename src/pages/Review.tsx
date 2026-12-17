@@ -51,6 +51,7 @@ interface Variation {
   idx: number // number of variation moves currently applied (0 = at base)
 }
 
+const NO_REVIEWS: MoveReview[] = []
 const RETRY_CLASSES = new Set<MoveClass>(['mistake', 'miss', 'blunder'])
 const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'])
 
@@ -79,6 +80,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const parsed = useMemo(() => parseGame(game.pgn), [game.pgn])
   const clocks = useMemo(() => parseClocks(game.pgn), [game.pgn])
   const n = parsed.moves.length
+  const sans = useMemo(() => parsed.moves.map((m) => m.san), [parsed])
+  const startsWithBlack = parsed.startFen.split(' ')[1] === 'b'
 
   const [search] = useSearchParams()
   const [ply, setPly] = useState(() => Math.max(0, Math.min(n, Number(search.get('ply')) || 0)))
@@ -200,6 +203,23 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     [variation, ply, goto],
   )
 
+  /** Play an engine line from the current position as a variation. */
+  const playLine = useCallback((pv: string[]) => {
+    const c = new Chess(fen)
+    const base = variation ?? { basePly: ply, moves: [], idx: 0 }
+    const moves = base.moves.slice(0, base.idx)
+    for (const u of pv.slice(0, 12)) {
+      try {
+        const mv = c.move(parseUci(u))
+        moves.push({ uci: u, san: mv.san, fen: c.fen(), from: mv.from, to: mv.to })
+      } catch {
+        break
+      }
+    }
+    if (moves.length === base.idx) return
+    setVariation({ basePly: base.basePly, moves, idx: base.idx + 1 })
+  }, [fen, variation, ply])
+
   // Phones: swipe left for the next move, right for the previous one (as if paging through the game).
   const boardColumn = useRef<HTMLDivElement>(null)
   useSwipe(boardColumn, (dir) => step(dir === 'left' ? 1 : -1))
@@ -259,23 +279,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     const base = variation ?? { basePly: ply, moves: [], idx: 0 }
     const moves = [...base.moves.slice(0, base.idx), { uci, san: mv.san, fen: c.fen(), from, to }]
     setVariation({ basePly: base.basePly, moves, idx: moves.length })
-  }
-
-  /** Play an engine line from the current position as a variation. */
-  function playLine(pv: string[]) {
-    const c = new Chess(fen)
-    const base = variation ?? { basePly: ply, moves: [], idx: 0 }
-    const moves = base.moves.slice(0, base.idx)
-    for (const u of pv.slice(0, 12)) {
-      try {
-        const mv = c.move(parseUci(u))
-        moves.push({ uci: u, san: mv.san, fen: c.fen(), from: mv.from, to: mv.to })
-      } catch {
-        break
-      }
-    }
-    if (moves.length === base.idx) return
-    setVariation({ basePly: base.basePly, moves, idx: base.idx + 1 })
   }
 
   // ---- Coach ----
@@ -380,7 +383,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   }
 
   const canMove = retry ? retry.state === 'ask' || retry.state === 'wrong' : true
-  const dests = canMove && !chess.isGameOver() ? legalDests(chess) : undefined
+  // Every legal move in the position: worth keeping while the page re-renders around it.
+  const dests = useMemo(() => (canMove && !chess.isGameOver() ? legalDests(chess) : undefined), [chess, canMove])
 
   // ---- Clocks ----
   const clockAt = (color: 'w' | 'b') => {
@@ -408,7 +412,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       />
     ) : null
 
-  const whiteWins = positions.map(whiteWin)
+  const whiteWins = useMemo(() => positions.map(whiteWin), [positions])
   const summary = savedAnalysis?.summary
   const topPlayer = orientation === 'white' ? 'b' : 'w'
   const bottomPlayer = orientation === 'white' ? 'w' : 'b'
@@ -439,11 +443,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         <PlayerBar game={game} color={bottomPlayer} clock={clockAt(bottomPlayer)} accuracy={summary?.accuracy[colorName(bottomPlayer)]} />
         <div className="mt-1.5 lg:hidden">
           <MoveStrip
-            sans={parsed.moves.map((m) => m.san)}
+            sans={sans}
             reviews={reviews}
             ply={variation ? variation.basePly : ply}
-            startsWithBlack={parsed.startFen.split(' ')[1] === 'b'}
-            onSelect={(p) => goto(p)}
+            startsWithBlack={startsWithBlack}
+            onSelect={goto}
           />
         </div>
         <div className="mt-2 flex lg:mt-3 items-center justify-center gap-1">
@@ -515,7 +519,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           )}
 
           {whiteWins.length > 1 && (
-            <EvalGraph whiteWin={whiteWins} moves={reviews ?? []} ply={variation ? variation.basePly : ply} onSelect={(p) => goto(p)} />
+            <EvalGraph whiteWin={whiteWins} moves={reviews ?? NO_REVIEWS} ply={variation ? variation.basePly : ply} onSelect={goto} />
           )}
 
           {retryPanel ? (
@@ -576,11 +580,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
 
           {(tab === 'moves' || (summary && (ply > 0 || variation))) && (
             <MoveList
-              sans={parsed.moves.map((m) => m.san)}
+              sans={sans}
               reviews={reviews}
               ply={variation ? variation.basePly : ply}
-              startsWithBlack={parsed.startFen.split(' ')[1] === 'b'}
-              onSelect={(p) => goto(p)}
+              startsWithBlack={startsWithBlack}
+              onSelect={goto}
             />
           )}
           {tab === 'review' && !summary && !reviewing && !error && (

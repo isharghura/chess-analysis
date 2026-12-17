@@ -1,10 +1,11 @@
+import { memo } from 'react'
 import type { MoveReview } from '../analysis/types'
 import { CLASS_META } from './classMeta'
 
 const MARKED = new Set(['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'])
 
 /** White's win% across the game; click to jump to a move. */
-export function EvalGraph(props: { whiteWin: number[]; moves: MoveReview[]; ply: number; onSelect: (ply: number) => void }) {
+export const EvalGraph = memo(function EvalGraph(props: { whiteWin: number[]; moves: MoveReview[]; ply: number; onSelect: (ply: number) => void }) {
   const { whiteWin, moves, ply } = props
   const n = Math.max(1, whiteWin.length - 1)
   const W = 600
@@ -45,4 +46,4 @@ export function EvalGraph(props: { whiteWin: number[]; moves: MoveReview[]; ply:
       )}
     </svg>
   )
-}
+})

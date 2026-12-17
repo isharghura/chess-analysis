@@ -41,6 +41,9 @@ export function Board(props: BoardProps) {
   const api = useRef<Api | null>(null)
   const onMove = useRef(props.onMove)
   onMove.current = props.onMove
+  /** What the board was last set to, and whether a drag has moved it on since. */
+  const last = useRef<{ deps: unknown[] } | null>(null)
+  const dirty = useRef(false)
   const coordinates = useSettings((s) => s.coordinates)
   const animationMs = useSettings((s) => s.animationMs)
   const [promo, setPromo] = useState<{ from: string; to: string; color: 'white' | 'black' } | null>(null)
@@ -74,6 +77,7 @@ export function Board(props: BoardProps) {
         ...config().movable,
         events: {
           after: (from, to) => {
+            dirty.current = true
             const piece = api.current?.state.pieces.get(to)
             const lastRank = to[1] === '8' || to[1] === '1'
             if (piece?.role === 'pawn' && lastRank) setPromo({ from, to, color: piece.color })
@@ -82,11 +86,21 @@ export function Board(props: BoardProps) {
         },
       },
     })
+    last.current = null
     return () => api.current?.destroy()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coordinates])
 
+  // The page re-renders far more often than the board changes (engine updates,
+  // panel state), and each set() makes chessground redraw. Only pass a config on
+  // when something in it changed, or when a drag left the board out of step with it.
+  const shapesKey = JSON.stringify(props.shapes ?? [])
+  const highlightsKey = props.highlights ? [...props.highlights].join(';') : ''
   useEffect(() => {
+    const deps = [props.fen, props.orientation, props.lastMove?.join(), props.check, props.turnColor, props.dests, shapesKey, highlightsKey, animationMs]
+    if (!dirty.current && last.current && deps.every((d, i) => Object.is(d, last.current!.deps[i]))) return
+    last.current = { deps }
+    dirty.current = false
     api.current?.set(config())
   })
 

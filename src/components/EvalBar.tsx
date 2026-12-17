@@ -9,9 +9,10 @@ export function EvalBar({ score, orientation }: { score?: { cp?: number; mate?: 
   const flipped = orientation === 'black'
   return (
     <div className="relative h-full w-6 shrink-0 overflow-hidden rounded-sm bg-[#403d39] sm:w-7">
+      {/* Scaled rather than resized, so the animation runs on the compositor instead of laying out every frame. */}
       <div
-        className="absolute inset-x-0 bg-stone-100 transition-[height] duration-500 ease-out"
-        style={{ height: `${white}%`, ...(flipped ? { top: 0 } : { bottom: 0 }) }}
+        className="absolute inset-0 bg-stone-100 transition-transform duration-500 ease-out will-change-transform"
+        style={{ transform: `scaleY(${white / 100})`, transformOrigin: flipped ? 'top' : 'bottom' }}
       />
       {label && (
         <div
