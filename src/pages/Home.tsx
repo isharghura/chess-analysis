@@ -106,6 +106,9 @@ export default function Home() {
                 ↻ {a.username} <span className="text-stone-500">({a.platform === 'chesscom' ? 'chess.com' : 'lichess'})</span>
               </button>
             ))}
+            <Link to="/settings" className="text-stone-500 underline">
+              Manage
+            </Link>
           </div>
         )}
       </form>

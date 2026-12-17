@@ -145,3 +145,20 @@ export async function importData(file: File) {
 export async function clearAll() {
   await Promise.all(db.tables.map((t) => t.clear()))
 }
+
+/**
+ * Delete everything stored for one owner (an account of yours or a friend):
+ * their games, the reviews of those games, puzzles made from them with their
+ * attempts, and the sync state, so a later import starts fresh.
+ */
+export async function deleteOwnerData(owner: string) {
+  await db.transaction('rw', [db.games, db.analyses, db.sync, db.puzzles, db.puzzleAttempts], async () => {
+    const ids = await db.games.where('owner').equals(owner).primaryKeys()
+    const puzzleIds = ids.length ? await db.puzzles.where('gameId').anyOf(ids).primaryKeys() : []
+    if (puzzleIds.length) await db.puzzleAttempts.where('puzzleId').anyOf(puzzleIds).delete()
+    await db.puzzles.bulkDelete(puzzleIds)
+    await db.analyses.bulkDelete(ids)
+    await db.games.bulkDelete(ids)
+    await db.sync.delete(owner)
+  })
+}

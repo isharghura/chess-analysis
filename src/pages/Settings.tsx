@@ -1,9 +1,12 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { canUseThreads, ENGINE_INFO } from '../engine/engine'
 import type { EngineFlavor } from '../engine/types'
-import { clearAll, exportData, importData } from '../db/db'
+import { clearAll, db, deleteOwnerData, exportData, importData } from '../db/db'
+import { useImport } from '../import/importStore'
+import { ownerKey } from '../import/owner'
 import { BOARD_THEMES, PIECE_SETS, boardSvg } from '../theme/boards'
-import { DEFAULT_SETTINGS, useSettings } from '../settings'
+import { DEFAULT_SETTINGS, accountKey, useSettings, type Account } from '../settings'
 import { deleteMaiaModels, isMaiaCached, useMaiaStatus } from '../maia/client'
 import { MAIA_MODELS, type MaiaModel } from '../maia/models'
 
@@ -57,6 +60,8 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-4">
       <h1 className="text-2xl font-bold">Settings</h1>
+
+      <AccountsSettings />
 
       <Section title="Engine" note="Stockfish runs entirely in your browser.">
         <div className="grid gap-2 sm:grid-cols-2">
@@ -286,7 +291,7 @@ export default function SettingsPage() {
             onClick={async () => {
               if (!confirm('Delete all games, reviews and puzzles stored in this browser?')) return
               await clearAll()
-              s.set({ accounts: [] })
+              s.set({ accounts: [], friends: [] })
               setDataMsg('All data cleared.')
             }}
           >
@@ -299,6 +304,72 @@ export default function SettingsPage() {
         {dataMsg && <div className="text-sm text-stone-500">{dataMsg}</div>}
       </Section>
     </div>
+  )
+}
+
+/** Your imported accounts. Removing one deletes its games, reviews and puzzles from this browser. */
+function AccountsSettings() {
+  const accounts = useSettings((s) => s.accounts)
+  const counts = useLiveQuery(async () => {
+    const out: Record<string, number> = {}
+    for (const a of accounts) out[accountKey(a)] = await db.games.where('owner').equals(ownerKey(a.platform, a.username)).count()
+    return out
+  }, [accounts])
+  return (
+    <Section title="Accounts" note="Removing an account deletes its games, reviews and puzzles from this browser. Nothing changes on chess.com or lichess.">
+      {accounts.length === 0 ? (
+        <p className="text-sm text-stone-500">No accounts imported yet.</p>
+      ) : (
+        <ul className="space-y-2">
+          {accounts.map((a) => (
+            <AccountRow key={accountKey(a)} account={a} count={counts?.[accountKey(a)]} />
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function AccountRow({ account, count }: { account: Account; count: number | undefined }) {
+  const removeAccount = useSettings((s) => s.removeAccount)
+  const importing = useImport((s) => !!s.running)
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const games = count === undefined ? '' : `${count.toLocaleString()} ${count === 1 ? 'game' : 'games'}`
+  const remove = async () => {
+    setBusy(true)
+    try {
+      await deleteOwnerData(ownerKey(account.platform, account.username))
+      removeAccount(account)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span>
+        <span className="font-medium">{account.username}</span>{' '}
+        <span className="text-stone-500">
+          {account.platform === 'chesscom' ? 'chess.com' : 'lichess'}
+          {games && ` · ${games}`}
+        </span>
+      </span>
+      {confirming ? (
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-stone-500">Delete {games || 'its games'} from this browser?</span>
+          <button className="btn bg-red-500/10 text-red-600 hover:bg-red-500/20" disabled={busy} onClick={remove}>
+            {busy ? 'Removing…' : 'Remove'}
+          </button>
+          <button className="btn-ghost" disabled={busy} onClick={() => setConfirming(false)}>
+            Keep
+          </button>
+        </span>
+      ) : (
+        <button className="btn-ghost" disabled={importing} title={importing ? 'Wait for the import to finish' : undefined} onClick={() => setConfirming(true)}>
+          Remove
+        </button>
+      )}
+    </li>
   )
 }
 
