@@ -66,7 +66,7 @@ export function WdlRow({ label, w }: { label: React.ReactNode; w: Wdl }) {
       <span className="truncate">{label}</span>
       <WdlBar w={w} />
       <span className="w-28 text-right text-xs tabular-nums text-stone-500">
-        {total(w) ? `${score(w).toFixed(0)}% · ${total(w)} games` : '—'}
+        {total(w) ? `${score(w).toFixed(0)}% · ${total(w)} games` : '-'}
       </span>
     </div>
   )
@@ -79,7 +79,7 @@ export function TermList({ title, m, tone }: { title: string; m: Map<string, num
   return (
     <div>
       <div className="mb-2 text-xs font-medium text-stone-500">{title}</div>
-      {entries.length === 0 && <div className="text-stone-500">—</div>}
+      {entries.length === 0 && <div className="text-stone-500">-</div>}
       <div className="space-y-2">
         {entries.slice(0, 6).map(([k, n]) => (
           <div key={k} className="grid grid-cols-[1fr_auto] items-end gap-x-2" title={`${n} games (${((n / sum) * 100).toFixed(0)}%)`}>

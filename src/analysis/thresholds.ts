@@ -17,7 +17,7 @@ export const THRESHOLDS = {
   brilliantMaxWinBefore: 0.95,
   /** Great: best move whose alternative is at least this much worse. */
   greatGap: 0.1,
-  /** Great: outcome bands — below `losing` is losing, above `winning` is winning. */
+  /** Great: outcome bands. Below `losing` is losing, above `winning` is winning. */
   losing: 0.3,
   winning: 0.7,
   /** Miss: opponent's previous move lost at least this much... */

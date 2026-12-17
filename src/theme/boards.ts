@@ -19,18 +19,18 @@ export const BOARD_THEMES: BoardTheme[] = [
 ]
 
 export const PIECE_SETS: { id: string; name: string; license: string }[] = [
-  { id: 'cburnett', name: 'Cburnett', license: 'GPLv2+ — Colin M.L. Burnett' },
-  { id: 'merida', name: 'Merida', license: 'GPLv2+ — Armando Hernandez Marroquin' },
-  { id: 'mpchess', name: 'MPChess', license: 'GPLv3+ — Maxime Chupin' },
-  { id: 'chessnut', name: 'Chessnut', license: 'Apache 2.0 — Alexis Luengas' },
-  { id: 'fantasy', name: 'Fantasy', license: 'MIT — Maurizio Monge' },
-  { id: 'spatial', name: 'Spatial', license: 'MIT — Maurizio Monge' },
-  { id: 'celtic', name: 'Celtic', license: 'MIT — Maurizio Monge' },
-  { id: 'pirouetti', name: 'Pirouetti', license: 'AGPLv3+ — pirouetti' },
-  { id: 'shapes', name: 'Shapes', license: 'CC BY-SA 4.0 — flugsio' },
-  { id: 'rhosgfx', name: 'RhosGFX', license: 'CC0 — RhosGFX' },
-  { id: 'letter', name: 'Letter', license: 'AGPLv3+ — usolando' },
-  { id: 'pixel', name: 'Pixel', license: 'AGPLv3+ — therealqtpi' },
+  { id: 'cburnett', name: 'Cburnett', license: 'GPLv2+, Colin M.L. Burnett' },
+  { id: 'merida', name: 'Merida', license: 'GPLv2+, Armando Hernandez Marroquin' },
+  { id: 'mpchess', name: 'MPChess', license: 'GPLv3+, Maxime Chupin' },
+  { id: 'chessnut', name: 'Chessnut', license: 'Apache 2.0, Alexis Luengas' },
+  { id: 'fantasy', name: 'Fantasy', license: 'MIT, Maurizio Monge' },
+  { id: 'spatial', name: 'Spatial', license: 'MIT, Maurizio Monge' },
+  { id: 'celtic', name: 'Celtic', license: 'MIT, Maurizio Monge' },
+  { id: 'pirouetti', name: 'Pirouetti', license: 'AGPLv3+, pirouetti' },
+  { id: 'shapes', name: 'Shapes', license: 'CC BY-SA 4.0, flugsio' },
+  { id: 'rhosgfx', name: 'RhosGFX', license: 'CC0, RhosGFX' },
+  { id: 'letter', name: 'Letter', license: 'AGPLv3+, usolando' },
+  { id: 'pixel', name: 'Pixel', license: 'AGPLv3+, therealqtpi' },
 ]
 
 export function boardSvg(light: string, dark: string): string {
