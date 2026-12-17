@@ -24,6 +24,7 @@ import { gamePrompt } from '../coach/prompt'
 import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { getEngine, useLiveAnalysis } from '../engine/manager'
+import { getPool } from '../engine/pool'
 import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
 import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
@@ -59,9 +60,11 @@ export default function ReviewPage() {
   const { id } = useParams()
   // null = looked up and missing; undefined = still loading.
   const game = useLiveQuery(async () => (id ? ((await db.games.get(decodeURIComponent(id))) ?? null) : null), [id])
-  const analysis = useLiveQuery(() => (id ? db.analyses.get(decodeURIComponent(id)) : undefined), [id])
+  // Same here: the view decides on mount whether to start a review, so it must not
+  // mount before this lookup is done, or it re-reviews (and overwrites) a reviewed game.
+  const analysis = useLiveQuery(async () => (id ? ((await db.analyses.get(decodeURIComponent(id))) ?? null) : null), [id])
 
-  if (game === undefined) return <div className="p-8 text-stone-500">Loading…</div>
+  if (game === undefined || analysis === undefined) return <div className="p-8 text-stone-500">Loading…</div>
   if (!game) {
     return (
       <div className="p-8">
@@ -113,11 +116,16 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     setPartial([])
     setProgress({ done: 0, total: parsed.fens.length })
     try {
-      const engine = getEngine('review')
       const s = useSettings.getState()
+      // The lite engine reviews on the pool: several single-threaded engines, each on its own
+      // position, which is far faster than one threaded engine at review depth (and is what the
+      // label benchmarks run). Its searches go ahead of any background reviews. The full engine
+      // is too big to load several times, so it keeps one threaded engine.
+      const pool = s.engine === 'lite' || s.engine === 'lite-single' ? getPool() : null
+      const engine = pool ? pool.urgentView() : getEngine('review')
       const result = await reviewGame(
         parsed,
-        { engine, depth: s.reviewDepth, useCloud: s.useCloud, useTablebase: s.useTablebase },
+        { engine, depth: s.reviewDepth, useCloud: s.useCloud, useTablebase: s.useTablebase, concurrency: pool?.size },
         (p, evals) => {
           if (ctrl.signal.aborted) return
           setProgress(p)

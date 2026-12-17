@@ -52,6 +52,8 @@ export interface EvalSettings {
   cloudMisses?: number
   /** Positions to evaluate at once (with an engine pool). Default 1. */
   concurrency?: number
+  /** Drops searches still waiting for an engine once the review is cancelled. */
+  signal?: AbortSignal
 }
 
 /** Evaluate one position: cache → terminal → tablebase → cloud → local engine. */
@@ -70,7 +72,7 @@ export async function evaluatePosition(fen: string, s: EvalSettings, ply = 0): P
     s.cloudMisses = result ? 0 : (s.cloudMisses ?? 0) + 1
   }
   if (!result) {
-    const lines = await s.engine.search({ fen, depth: s.depth, multiPv })
+    const lines = await s.engine.search({ fen, depth: s.depth, multiPv, signal: s.signal })
     const whiteToMove = fen.split(' ')[1] === 'w'
     const sign = whiteToMove ? 1 : -1
     result = {
@@ -274,6 +276,7 @@ export async function reviewGame(
   signal?: AbortSignal,
 ): Promise<{ positions: PositionEval[]; moves: MoveReview[]; summary: ReviewSummary }> {
   await loadBook()
+  s = { ...s, signal }
   const total = game.fens.length
   const positions: PositionEval[] = new Array(total)
   let done = 0
