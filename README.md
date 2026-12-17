@@ -6,7 +6,7 @@
 
 Free, open-source chess game review. Import your games from **chess.com** or **lichess** with just a username, see every move classified (Brilliant → Blunder) with accuracy and key moments, explore your stats and openings, and train on puzzles built from your own mistakes.
 
-Stockfish runs in your browser via WebAssembly. Your data stays in your browser (IndexedDB); there are no accounts and no server-side database.
+Stockfish runs in your browser via WebAssembly. Your data stays in your browser (IndexedDB); there are no accounts and no server-side database. The site counts anonymous usage (Cloudflare Web Analytics, and PostHog for page views and which features get used) with no cookies, and never sends usernames, games or moves; browsers set to Do Not Track send nothing to PostHog. See [`src/lib/analytics.ts`](src/lib/analytics.ts).
 
 ## Features
 
