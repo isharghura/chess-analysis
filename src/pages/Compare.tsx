@@ -6,7 +6,7 @@ import { useBatch } from '../analysis/batch'
 import { GameRow } from '../components/GameRow'
 import { ARCHETYPES, playstyle, type Playstyle } from '../stats/playstyle'
 import { Card, ChartTip, Empty, WdlBar, WdlText } from '../components/statsUi'
-import { db, type AnalysisRecord, type GameRecord, type TimeClass } from '../db/db'
+import { db, deleteOwnerData, type AnalysisRecord, type GameRecord, type TimeClass } from '../db/db'
 import { useImport } from '../import/importStore'
 import { isFriendGame, ownerKey } from '../import/owner'
 import { dateTick, formatDate } from '../lib/format'
@@ -214,13 +214,7 @@ function FriendBar({ friend, count }: { friend: Account; count: number }) {
   const removeFriend = useSettings((s) => s.removeFriend)
   const [confirming, setConfirming] = useState(false)
   const remove = async () => {
-    const owner = friendOwner(friend)
-    const ids = await db.games.where('owner').equals(owner).primaryKeys()
-    await db.transaction('rw', [db.games, db.analyses, db.sync], async () => {
-      await db.games.bulkDelete(ids)
-      await db.analyses.bulkDelete(ids)
-      await db.sync.delete(owner)
-    })
+    await deleteOwnerData(friendOwner(friend))
     removeFriend(friend)
   }
   const syncing = imp.running?.friend && imp.running.username === friend.username
