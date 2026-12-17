@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, type RefObject } from 'react'
 import type { MoveClass, MoveReview } from '../analysis/types'
 import { ClassIcon } from './ClassIcon'
 import { CLASS_META } from './classMeta'
@@ -36,26 +36,48 @@ export const MoveStrip = memo(function MoveStrip(props: {
   return (
     <div ref={box} data-no-swipe className="no-scrollbar relative flex items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 font-mono text-[13px]">
       {sans.map((san, i) => {
-        const p = i + 1
         const idx = i + offset
-        const r = reviews?.[i]
-        const flagged = r && FLAGGED.has(r.cls)
         const number = idx % 2 === 0 ? `${idx / 2 + 1}.` : i === 0 ? `${Math.floor(idx / 2) + 1}…` : null
         return (
-          <span key={p} className="flex shrink-0 items-center">
-            {number && <span className="pl-1.5 pr-0.5 text-stone-400">{number}</span>}
-            <button
-              ref={p === ply ? active : undefined}
-              onClick={() => props.onSelect(p)}
-              className={`flex h-8 items-center gap-1 rounded px-1.5 ${p === ply ? 'bg-accent/25 font-semibold' : ''}`}
-              style={flagged ? { color: CLASS_META[r.cls].color } : undefined}
-            >
-              {flagged && <ClassIcon cls={r.cls} size={14} />}
-              {san}
-            </button>
-          </span>
+          <StripMove
+            key={i}
+            ply={i + 1}
+            san={san}
+            number={number}
+            cls={reviews?.[i]?.cls}
+            activeRef={i + 1 === ply ? active : undefined}
+            onSelect={props.onSelect}
+          />
         )
       })}
     </div>
+  )
+})
+
+/** One move of the strip. Memoized: stepping changes two moves, not the whole strip. */
+const StripMove = memo(function StripMove(props: {
+  ply: number
+  san: string
+  number: string | null
+  cls?: MoveClass
+  /** Set on the current move only. */
+  activeRef?: RefObject<HTMLButtonElement | null>
+  onSelect: (ply: number) => void
+}) {
+  const flagged = props.cls && FLAGGED.has(props.cls) ? props.cls : undefined
+  const isActive = props.activeRef !== undefined
+  return (
+    <span className="flex shrink-0 items-center">
+      {props.number && <span className="pl-1.5 pr-0.5 text-stone-400">{props.number}</span>}
+      <button
+        ref={props.activeRef}
+        onClick={() => props.onSelect(props.ply)}
+        className={`flex h-8 items-center gap-1 rounded px-1.5 ${isActive ? 'bg-accent/25 font-semibold' : ''}`}
+        style={flagged ? { color: CLASS_META[flagged].color } : undefined}
+      >
+        {flagged && <ClassIcon cls={flagged} size={14} />}
+        {props.san}
+      </button>
+    </span>
   )
 })

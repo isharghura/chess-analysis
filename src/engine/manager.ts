@@ -37,6 +37,14 @@ const NO_LINES: LiveLine[] = []
  */
 const UPDATE_MS = 100
 
+/**
+ * A new search starts this long after the board's move animation, not during it:
+ * the piece slide is drawn frame by frame on the main thread, and a starting
+ * search floods that thread with lines. Stepping through moves faster than this
+ * doesn't start (and stop) a search for every position passed.
+ */
+const START_AFTER_ANIMATION_MS = 60
+
 /** Continuously analyse `fen` while `enabled`; lines are from White's point of view. */
 export function useLiveAnalysis(fen: string | null, enabled: boolean) {
   const liveDepth = useSettings((s) => s.liveDepth)
@@ -74,6 +82,7 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
     setResult({ fen, lines: [] })
     setRunning(true)
     engine.stop()
+    const startDelay = useSettings.getState().animationMs + START_AFTER_ANIMATION_MS
     let latest: EngineLine[] | null = null
     let timer: ReturnType<typeof setTimeout> | undefined
     let lastFlush = 0
@@ -85,7 +94,7 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
       setResult({ fen, lines: toWhite(latest) })
       latest = null
     }
-    engine
+    const start = () => engine
       .search({
         fen,
         depth: liveDepth,
@@ -108,8 +117,10 @@ export function useLiveAnalysis(fen: string | null, enabled: boolean) {
           setRunning(false)
         }
       })
+    const starter = setTimeout(start, startDelay)
     return () => {
       closed = true
+      clearTimeout(starter)
       clearTimeout(timer)
       engine.stop()
     }

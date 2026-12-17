@@ -104,8 +104,17 @@ const moverMate = (pe: PositionEval, color: 'w' | 'b'): number | undefined => {
   return color === 'w' ? m : -m
 }
 
-/** Turn per-position evals into per-move classifications and a summary. Pure. */
-export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: MoveReview[]; summary: ReviewSummary } {
+/**
+ * Turn per-position evals into per-move classifications and a summary. Pure.
+ * With `reuse`, moves outside `redo` are taken from an earlier build of the same
+ * game rather than classified again (the costly part: each near-best move gets a
+ * scan of every legal move for sacrifices).
+ */
+export function buildReview(
+  game: ParsedGame,
+  evals: PositionEval[],
+  reuse?: { moves: MoveReview[]; redo: Set<number> },
+): { moves: MoveReview[]; summary: ReviewSummary } {
   const reviews: MoveReview[] = []
   let inBook = true
   let prevLoss: number | undefined
@@ -121,10 +130,17 @@ export function buildReview(game: ParsedGame, evals: PositionEval[]): { moves: M
     const scale = scales[color]
     const before = evals[i]
     const after = evals[i + 1]
-    const epBefore = (moverWin(before, color) ?? 50) / 100
-    const epAfter = (moverWin(after, color) ?? 50) / 100
     const ratedBefore = (moverWin(before, color, 0, scale) ?? 50) / 100
     const ratedAfter = (moverWin(after, color, 0, scale) ?? 50) / 100
+    const kept = reuse && !reuse.redo.has(i) ? reuse.moves[i] : undefined
+    if (kept) {
+      inBook = inBook && isBookPosition(move.after)
+      reviews.push(kept)
+      prevLoss = Math.max(0, ratedBefore - ratedAfter)
+      return
+    }
+    const epBefore = (moverWin(before, color) ?? 50) / 100
+    const epAfter = (moverWin(after, color) ?? 50) / 100
     const second = moverWin(before, color, 1, scale)
     const uci = moveToUci(move)
     const best = before.lines[0]
@@ -255,6 +271,8 @@ export function applyDeeperEval(
   positions: PositionEval[],
   index: number,
   live: DeeperLine[],
+  /** The saved review's moves: only the moves this position touches are classified again. */
+  moves?: MoveReview[],
 ): { positions: PositionEval[]; moves: MoveReview[]; summary: ReviewSummary } | null {
   const stored = positions[index]
   if (!stored || index >= game.moves.length || stored.source === 'terminal' || stored.source === 'tablebase') return null
@@ -268,7 +286,10 @@ export function applyDeeperEval(
     source: 'engine',
     lines: live.map((l) => ({ move: l.pv[0], pv: l.pv, cp: l.cp, mate: l.mate })),
   }
-  return { positions: next, ...buildReview(game, next) }
+  // This position is the one after move index-1 and before move index; the move after
+  // that reads how much move index lost (a miss answers the opponent's mistake).
+  const redo = new Set([index - 1, index, index + 1])
+  return { positions: next, ...buildReview(game, next, moves && moves.length === game.moves.length ? { moves, redo } : undefined) }
 }
 
 export interface ReviewProgress {

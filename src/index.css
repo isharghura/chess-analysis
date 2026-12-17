@@ -61,6 +61,21 @@ body {
   height: 100%;
 }
 
+/*
+ * chessground gives every piece and the last-move squares a layer of their own
+ * (will-change: transform). With 30-odd layers, every frame of a move spends
+ * longer sorting out layers than drawing. Only the pieces that are moving need one.
+ */
+.cg-wrap piece,
+cg-board square.last-move {
+  will-change: auto;
+}
+.cg-wrap piece.anim,
+.cg-wrap piece.dragging,
+.cg-wrap piece.fading {
+  will-change: transform;
+}
+
 cg-board square.last-move {
   background-color: rgba(155, 199, 0, 0.41);
 }

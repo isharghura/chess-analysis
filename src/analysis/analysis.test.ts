@@ -279,3 +279,48 @@ describe('phases', () => {
     expect(phaseGrade(30)).toBe('mistake')
   })
 })
+
+describe('buildReview with reuse', () => {
+  it('re-labels only the moves next to a changed position, as a full rebuild would', { timeout: 60_000 }, async () => {
+    const { loadBook } = await import('../openings/book')
+    const { buildReview, parseGame } = await import('./reviewGame')
+    await loadBook()
+    // A middlegame (out of book), 14 plies of the first legal move each turn.
+    const chess = new Chess('r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8')
+    for (let i = 0; i < 14; i++) chess.move(chess.moves()[i % 3])
+    // Strong White, weak Black: labels are judged on each player's rating curve.
+    const game = parseGame(`[WhiteElo "2700"]\n[BlackElo "600"]\n${chess.pgn()}`)
+    let seed = 1
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const randomEval = (i: number) => {
+      const fen = game.fens[i]
+      const legal = new Chess(fen).moves({ verbose: true }).map((m) => m.from + m.to + (m.promotion ?? ''))
+      const played = i < game.moves.length ? game.moves[i].from + game.moves[i].to : legal[0]
+      const first = rnd() < 0.5 ? played : legal[Math.floor(rnd() * legal.length)]
+      const second = legal.find((u) => u !== first) ?? first
+      const cp = Math.round((rnd() - 0.5) * 1200)
+      return {
+        depth: 16,
+        source: 'engine' as const,
+        lines: [
+          { move: first, pv: [first], cp },
+          { move: second, pv: [second], cp: cp - Math.round(rnd() * 300) },
+        ],
+      }
+    }
+    let misses = 0
+    for (let trial = 0; trial < 30; trial++) {
+      const evals = game.fens.map((_, i) => randomEval(i))
+      const full = buildReview(game, evals)
+      misses += full.moves.filter((m) => m.cls === 'miss').length
+      for (let k = 1; k < game.moves.length; k++) {
+        const next = [...evals]
+        next[k] = randomEval(k)
+        const partial = buildReview(game, next, { moves: full.moves, redo: new Set([k - 1, k, k + 1]) })
+        expect(partial, `trial ${trial}, position ${k}`).toEqual(buildReview(game, next))
+      }
+    }
+    // The test only means something if the cross-move rule (a miss answers the opponent's mistake) fires.
+    expect(misses).toBeGreaterThan(10)
+  })
+})

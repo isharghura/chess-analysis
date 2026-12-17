@@ -65,6 +65,26 @@ describe('review of the Opera Game', () => {
     expect(['best', 'great']).toContain(bySan(33).cls)
     expect(summary.accuracy.white!).toBeGreaterThan(summary.accuracy.black!)
     expect(summary.opening?.name).toMatch(/Philidor/)
+
+    // A live search that overrules one position re-labels only the moves next to it.
+    // Ratings on, as the labels are judged on each player's rating curve.
+    for (const [whiteElo, blackElo] of [[2700, 600], [600, 2700]]) {
+      const rated = parseGame(`[WhiteElo "${whiteElo}"]\n[BlackElo "${blackElo}"]\n\n${OPERA}`)
+      const full = buildReview(rated, evals)
+      for (let k = 1; k < rated.moves.length; k++) {
+        if (evals[k].source === 'terminal') continue
+        for (const swing of [-600, -250, 250, 600]) {
+          // Move the position's score for the side to move, with the second line ranked first.
+          const sign = rated.fens[k].split(' ')[1] === 'w' ? 1 : -1
+          const [a, b = a] = evals[k].lines
+          const shifted = (l: PositionEval['lines'][number]) => ({ ...l, cp: l.cp === undefined ? undefined : l.cp + sign * swing })
+          const next = [...evals]
+          next[k] = { ...evals[k], lines: [shifted(b), shifted(a)] }
+          const partial = buildReview(rated, next, { moves: full.moves, redo: new Set([k - 1, k, k + 1]) })
+          expect(partial, `position ${k}, swing ${swing}`).toEqual(buildReview(rated, next))
+        }
+      }
+    }
     console.log(
       moves.map((m) => `${m.ply}. ${m.san} ${m.cls}`).join('\n'),
       '\naccuracy',

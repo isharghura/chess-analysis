@@ -23,8 +23,8 @@ import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardC
 import { gamePrompt } from '../coach/prompt'
 import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
-import { getEngine, useLiveAnalysis } from '../engine/manager'
-import { getPool } from '../engine/pool'
+import { useLiveAnalysis } from '../engine/manager'
+import { getFullPool, getPool, releaseFullPool } from '../engine/pool'
 import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
 import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
@@ -53,6 +53,7 @@ interface Variation {
 }
 
 const NO_REVIEWS: MoveReview[] = []
+const PROGRESS_MS = 250
 const RETRY_CLASSES = new Set<MoveClass>(['mistake', 'miss', 'blunder'])
 const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'])
 
@@ -117,22 +118,34 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     setProgress({ done: 0, total: parsed.fens.length })
     try {
       const s = useSettings.getState()
-      // The lite engine reviews on the pool: several single-threaded engines, each on its own
-      // position, which is far faster than one threaded engine at review depth (and is what the
-      // label benchmarks run). Its searches go ahead of any background reviews. The full engine
-      // is too big to load several times, so it keeps one threaded engine.
-      const pool = s.engine === 'lite' || s.engine === 'lite-single' ? getPool() : null
-      const engine = pool ? pool.urgentView() : getEngine('review')
+      // Reviews run on a pool: several single-threaded engines, each on its own position, which
+      // is far faster than one threaded engine at review depth (and is what the label benchmarks
+      // run). The lite pool is shared with background reviews, which this one goes ahead of. The
+      // full engine gets a smaller pool of its own, freed when the review ends.
+      const lite = s.engine === 'lite' || s.engine === 'lite-single'
+      const pool = lite ? getPool() : getFullPool()
+      const engine = lite ? pool.urgentView() : pool
+      // Positions finish several times a second, and each update redraws the page (eval graph,
+      // eval bar, progress): pass them on a few times a second, so stepping through the moves
+      // already evaluated stays smooth while the rest are worked on.
+      let pending: { p: ReviewProgress; evals: PositionEval[] } | null = null
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const flush = () => {
+        timer = undefined
+        if (!pending || ctrl.signal.aborted) return
+        setProgress(pending.p)
+        setPartial(pending.evals)
+        pending = null
+      }
       const result = await reviewGame(
         parsed,
-        { engine, depth: s.reviewDepth, useCloud: s.useCloud, useTablebase: s.useTablebase, concurrency: pool?.size },
+        { engine, depth: s.reviewDepth, useCloud: s.useCloud, useTablebase: s.useTablebase, concurrency: pool.size },
         (p, evals) => {
-          if (ctrl.signal.aborted) return
-          setProgress(p)
-          setPartial([...evals])
+          pending = { p, evals: [...evals] }
+          timer ??= setTimeout(flush, PROGRESS_MS)
         },
         ctrl.signal,
-      )
+      ).finally(() => clearTimeout(timer))
       if (ctrl.signal.aborted) return
       await db.analyses.put({
         gameId: game.id,
@@ -145,7 +158,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message)
     } finally {
-      if (abort.current === ctrl) setProgress(null)
+      // Unless a new review has taken over the full pool, give its memory back.
+      if (abort.current === ctrl) {
+        setProgress(null)
+        releaseFullPool()
+      }
     }
   }, [game.id, parsed])
 
@@ -179,7 +196,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     let cancelled = false
     loadBook().then(() => {
       if (cancelled) return
-      const updated = applyDeeperEval(parsed, savedAnalysis.positions, ply, live.lines)
+      const updated = applyDeeperEval(parsed, savedAnalysis.positions, ply, live.lines, savedAnalysis.moves)
       if (updated) db.analyses.put({ ...savedAnalysis, ...updated })
     })
     return () => {
@@ -509,7 +526,10 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-                <div className="h-full bg-accent transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                <div
+                  className="h-full origin-left bg-accent transition-transform"
+                  style={{ transform: `scaleX(${progress.done / progress.total})` }}
+                />
               </div>
               <LoadingQuip />
               <div className="text-xs text-stone-500">
