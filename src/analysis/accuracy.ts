@@ -47,31 +47,40 @@ export function gameAccuracy(whiteWin: number[], whiteToMoveFirst = true): { whi
 }
 
 /**
- * Rough performance-rating estimate from game accuracy. This is a hand-fitted
- * curve, not a statistical model: treat it as a ballpark.
+ * The rating a side played like in one game: a single figure when the game lists
+ * the player's rating, a range when it doesn't.
  */
-export function estimateRating(accuracy: number): number {
-  const points: [number, number][] = [
-    [0, 100],
-    [40, 300],
-    [50, 600],
-    [60, 1000],
-    [70, 1400],
-    [75, 1650],
-    [80, 1900],
-    [85, 2200],
-    [90, 2500],
-    [94, 2750],
-    [97, 2950],
-    [100, 3200],
-  ]
-  for (let i = 1; i < points.length; i++) {
-    const [a0, r0] = points[i - 1]
-    const [a1, r1] = points[i]
-    if (accuracy <= a1) return Math.round((r0 + ((accuracy - a0) / (a1 - a0)) * (r1 - r0)) / 50) * 50
-  }
-  return 3200
+export type GameRating = { rating: number } | { low: number; high: number }
+
+/** The accuracy a player of this rating typically scores. */
+const typicalAccuracy = (rating: number) => TYPICAL_AT_1500 + TYPICAL_PER_RATING_POINT * (rating - 1500)
+const TYPICAL_AT_1500 = 75.5
+const TYPICAL_PER_RATING_POINT = 0.0048
+/** Rating points one accuracy point is worth: the least-squares slope of rating on accuracy. */
+const RATING_PER_ACCURACY_POINT = 20
+/** Half the width of the range given when the game lists no rating. */
+const UNRATED_SPREAD = 500
+
+const roundTo50 = (rating: number) => Math.round(Math.max(100, Math.min(3200, rating)) / 50) * 50
+
+/**
+ * Game rating from accuracy. Accuracy alone says little about rating: over 600
+ * rated chess.com players, spread evenly from under 800 to over 2000 (npm run
+ * bench:rating), the two correlate at only 0.27, and the best formula we could
+ * fit landed 534 points from the player's real rating on average, against 601
+ * for guessing the same rating for everyone. So when the game lists the player's
+ * rating, that is the starting point, moved by how the accuracy compares with
+ * what's typical at that rating (166 points on average). Without one, the answer
+ * is a range, which held the real rating of half of those players.
+ */
+export function gameRating(accuracy: number, listedRating?: number): GameRating {
+  if (listedRating) return { rating: roundTo50(listedRating + RATING_PER_ACCURACY_POINT * (accuracy - typicalAccuracy(listedRating))) }
+  const middle = 1500 + RATING_PER_ACCURACY_POINT * (accuracy - TYPICAL_AT_1500)
+  return { low: roundTo50(middle - UNRATED_SPREAD), high: roundTo50(middle + UNRATED_SPREAD) }
 }
+
+/** "1450", or "1000–2000" for a range. */
+export const formatGameRating = (r: GameRating) => ('rating' in r ? String(r.rating) : `${r.low}–${r.high}`)
 
 /** Average move accuracy per game phase for one side, or null for a phase it never played. */
 export function phaseAccuracy(

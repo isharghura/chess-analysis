@@ -85,7 +85,7 @@ describe('gamePrompt', () => {
   const reviews = parsed.moves.map((m, i) => (i === 5 ? blunder : ({ ...blunder, ply: i + 1, san: m.san, uci: m.lan, color: m.color, cls: 'best', coach: '' }) as MoveReview))
   const positions = parsed.fens.map((_, i) => ({ depth: 18, source: 'engine' as const, lines: [{ move: '', pv: [], ...(i === 6 ? { mate: 1 } : { cp: 30 }) }] }))
   const summary: ReviewSummary = {
-    accuracy: { white: 98.2, black: 41.5 }, estimatedRating: { white: 1900, black: 700 },
+    accuracy: { white: 98.2, black: 41.5 },
     counts: { white: {}, black: { blunder: 1 } }, keyMoments: [6],
   }
   const base = { game, parsed, reviews, summary, positions, ply: 6, fen: parsed.fens[6], variation: null }
@@ -94,7 +94,7 @@ describe('gamePrompt', () => {
     const t = gamePrompt(base)
     expect(t).toContain('alice (1500) (White) vs bob (1480) (Black)')
     expect(t).toContain('I played Black.')
-    expect(t).toContain('Black: accuracy 41.5%, plays like ~700; 1 blunder.')
+    expect(t).toContain('Black: accuracy 41.5%, played this game like ~800; 1 blunder.')
     expect(t).toContain('- 3... Nf6?? (Blunder, Black). Best was g6 (line: g6 Qf3). Eval +0.3 → M1.')
     expect(t).toContain(`after 3... Nf6. FEN: ${parsed.fens[6]}`)
     expect(t).toContain('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#')

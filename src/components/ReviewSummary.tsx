@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { phaseAccuracy, phaseGrade } from '../analysis/accuracy'
+import { formatGameRating, gameRating, phaseAccuracy, phaseGrade } from '../analysis/accuracy'
 import { CLASS_ORDER, type MoveReview, type ReviewSummary as Summary } from '../analysis/types'
 import type { GameRecord, Player } from '../db/db'
 import { PHASES, type Phase } from '../lib/chess'
@@ -83,12 +83,12 @@ export function ReviewSummary(props: {
       {/* Game rating and phases */}
       <div className="space-y-1.5 rounded-xl bg-black/[0.03] p-2 dark:bg-white/[0.03]">
         <div className={`${COLS} text-sm`}>
-          <span className="pl-1 font-medium" title="A rough estimate from accuracy, not an official rating">
+          <span className="pl-1 font-medium" title="A rough guide to how this game was played, not an official rating">
             Game rating
           </span>
-          <RatingPill value={summary.estimatedRating.white} side="w" />
+          <RatingPill accuracy={summary.accuracy.white} listed={game.white.rating} side="w" />
           <span />
-          <RatingPill value={summary.estimatedRating.black} side="b" />
+          <RatingPill accuracy={summary.accuracy.black} listed={game.black.rating} side="b" />
         </div>
         {PHASES.map((p) => (
           <div key={p} className={`${COLS} text-sm`}>
@@ -177,14 +177,27 @@ function AccuracyRing({ value, side }: { value: number | null; side: 'w' | 'b' }
   )
 }
 
-function RatingPill({ value, side }: { value: number | null; side: 'w' | 'b' }) {
+/**
+ * The rating a side played like. One figure when the game lists the player's
+ * rating; a range, in smaller type, when accuracy is all there is to go on.
+ */
+function RatingPill({ accuracy, listed, side }: { accuracy: number | null; listed?: number; side: 'w' | 'b' }) {
+  const rating = accuracy === null ? null : gameRating(accuracy, listed)
+  const exact = rating === null || 'rating' in rating
   return (
     <div
-      className={`rounded-lg py-1.5 text-center text-base font-bold tabular-nums ${
+      className={`rounded-lg text-center font-bold tabular-nums ${exact ? 'py-1.5 text-base' : 'py-2 text-xs'} ${
         side === 'w' ? 'bg-white text-stone-900 ring-1 ring-black/10' : 'bg-[#403d39] text-white'
       }`}
+      title={
+        rating === null
+          ? undefined
+          : exact
+            ? `Their rating of ${listed}, moved by how accurate this game was for a player of that rating`
+            : 'No rating is listed for this player, and accuracy alone only narrows it to a range'
+      }
     >
-      {value ?? '–'}
+      {rating ? formatGameRating(rating) : '–'}
     </div>
   )
 }

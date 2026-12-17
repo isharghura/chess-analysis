@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import { OPERA, QF5_GAME } from './fixtures'
-import { gameAccuracy, moveAccuracy, phaseAccuracy, phaseGrade } from './accuracy'
+import { formatGameRating, gameAccuracy, gameRating, moveAccuracy, phaseAccuracy, phaseGrade } from './accuracy'
 import { phaseOf, START_FEN } from '../lib/chess'
 import { classifyMove, lossBand } from './classify'
 import { moveSacrifice, sacrificeValue } from './sacrifice'
@@ -40,6 +40,27 @@ describe('accuracy', () => {
     const swing = steady.map((w, i) => (i > 20 ? 10 : w))
     const acc2 = gameAccuracy(swing)
     expect(acc2.white!).toBeLessThan(acc2.black!)
+  })
+  it('starts a game rating from the listed rating and moves it by the accuracy', () => {
+    const typical = gameRating(75.5, 1500)
+    expect(typical).toEqual({ rating: 1500 })
+    const good = gameRating(90, 1500)
+    const bad = gameRating(55, 1500)
+    expect('rating' in good && good.rating).toBeGreaterThan(1650)
+    expect('rating' in good && good.rating).toBeLessThan(2000)
+    expect('rating' in bad && bad.rating).toBeLessThan(1250)
+    // The same accuracy means a stronger game from a weaker player.
+    expect(gameRating(80, 800)).toEqual({ rating: 950 })
+    expect(gameRating(80, 2400)).toEqual({ rating: 2400 })
+  })
+  it('gives a range when the game lists no rating', () => {
+    const r = gameRating(80)
+    expect('low' in r && r.high - r.low).toBeGreaterThanOrEqual(800)
+    expect('low' in r && r.low).toBeLessThan(1500)
+    expect('low' in r && r.high).toBeGreaterThan(1700)
+    expect(formatGameRating(r)).toMatch(/^\d+–\d+$/)
+    expect(formatGameRating(gameRating(80, 1200))).toMatch(/^\d+$/)
+    expect(gameRating(5)).toMatchObject({ low: 100 })
   })
   it('lets one blunder cost a good game points, not the whole game', () => {
     // White plays 20 moves without losing anything, then its 21st drops 50% to 10%.

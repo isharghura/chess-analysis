@@ -45,7 +45,6 @@ export interface MoveReview {
 
 export interface ReviewSummary {
   accuracy: { white: number | null; black: number | null }
-  estimatedRating: { white: number | null; black: number | null }
   counts: { white: Partial<Record<MoveClass, number>>; black: Partial<Record<MoveClass, number>> }
   opening?: { eco: string; name: string }
   /** Plies with the largest swings, biggest first. */
