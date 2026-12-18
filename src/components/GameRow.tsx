@@ -18,12 +18,15 @@ export function GameRow({
   analysed,
   reviewing,
   summary,
+  fresh,
 }: {
   game: GameRecord
   analysed?: boolean
   reviewing?: boolean
   /** This game's review, if it has one: shows your accuracy and your errors in the row. */
   summary?: ReviewSummary
+  /** Not opened yet: marked with a dot. */
+  fresh?: boolean
 }) {
   const side = game.userColor
   // Our own accuracy once reviewed (what the review shows), else the site's.
@@ -60,7 +63,10 @@ export function GameRow({
         </div>
       </div>
       <div className="text-right text-xs text-stone-500 sm:w-40">
-        <div>{formatDate(game.date)}</div>
+        <div className="flex items-center justify-end gap-1.5">
+          {fresh && <span className="h-1.5 w-1.5 rounded-full bg-accent" title="Not opened yet" aria-label="Not opened yet" />}
+          {formatDate(game.date)}
+        </div>
         <div className="flex items-center justify-end gap-1.5">
           {acc !== undefined && <span className="chip bg-black/5 px-1.5 py-0 dark:bg-white/10">{pct(acc)}%</span>}
           {errors.map(({ cls, n }) => (
