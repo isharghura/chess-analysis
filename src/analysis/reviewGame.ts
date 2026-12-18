@@ -262,7 +262,9 @@ export interface DeeperLine {
 
 /**
  * Fold a deeper live search of the position before move `index` into a saved
- * review, so the best-move arrow and the move's label can't disagree. Returns the
+ * review, so the best-move arrow and the move's label can't disagree. The move
+ * into that position keeps its label unless the position before it was searched
+ * as deep (see below). Returns the
  * rebuilt review, or null when the live search isn't deep enough to overrule the
  * saved eval or already agrees with it. Needs the opening book loaded.
  */
@@ -286,9 +288,15 @@ export function applyDeeperEval(
     source: 'engine',
     lines: live.map((l) => ({ move: l.pv[0], pv: l.pv, cp: l.cp, mate: l.mate })),
   }
-  // This position is the one after move index-1 and before move index; the move after
-  // that reads how much move index lost (a miss answers the opponent's mistake).
-  const redo = new Set([index - 1, index, index + 1])
+  // This position is the one before move index; the move after that reads how much
+  // move index lost (a miss answers the opponent's mistake).
+  const redo = new Set([index, index + 1])
+  // It is also the one after move index-1, the move on screen, whose label compares
+  // the eval before it with this one. A deep "after" against the review's shallower
+  // "before" isn't a fair test and can flip that label while it's being looked at, so
+  // it's relabelled only when the position before it was searched deeper too.
+  const prev = positions[index - 1]
+  if (prev && (prev.source === 'tablebase' || prev.depth >= stored.depth + RECHECK_EXTRA_DEPTH)) redo.add(index - 1)
   return { positions: next, ...buildReview(game, next, moves && moves.length === game.moves.length ? { moves, redo } : undefined) }
 }
 
