@@ -16,6 +16,7 @@ import { useIsSaved } from '../import/useIsSaved'
 import { useBatch } from '../analysis/batch'
 import { formatDate } from '../lib/format'
 import { track } from '../lib/analytics'
+import { isSeen, useSeen } from '../lib/seen'
 
 const RECENT = 10
 const PLATFORM_KEY = 'home-platform'
@@ -76,6 +77,14 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
   const toggle = (which: 'account' | 'pgn') => setOpen((o) => (o === which ? null : which))
   const days = useMemo(() => groupByDay(games ?? []), [games])
   const syncing = !!imp.running || !!imp.queue
+  const seen = useSeen()
+  const navigate = useNavigate()
+  // Games you haven't opened yet, newest first: "Review" starts at the newest, and Next game works back.
+  const unseen = useMemo(() => (games ?? []).filter((g) => !isSeen(seen, g)), [games, seen])
+  const reviewLatest = () => {
+    track('review_latest_clicked', { unseen: unseen.length })
+    navigate(`/review/${encodeURIComponent(unseen[0].id)}`)
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-4 py-6 sm:py-8">
@@ -85,9 +94,11 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
             <h1 className="font-display text-2xl font-semibold">Your latest games</h1>
             <SyncLine />
           </div>
-          <Link to="/games" className="text-sm text-accent hover:underline">
-            All games →
-          </Link>
+          {unseen.length > 0 && (
+            <button className="btn-primary w-full px-4 py-2 sm:w-auto" onClick={reviewLatest}>
+              Review {unseen.length === 1 ? 'your new game' : `${unseen.length} new games`}
+            </button>
+          )}
         </div>
         {days.length > 0 ? (
           <div className="card divide-y divide-black/5 dark:divide-white/5">
@@ -101,6 +112,7 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
                       game={g}
                       summary={summaries?.get(g.id)}
                       reviewing={active.includes(g.id) || queued.includes(g.id)}
+                      fresh={!isSeen(seen, g)}
                     />
                   ))}
                 </div>
@@ -110,6 +122,13 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
         ) : (
           <div className="card p-5 text-sm text-stone-500">
             {syncing ? 'Fetching your games…' : accounts.length > 0 ? 'No games found yet. Play one, then come back here.' : 'No games yet.'}
+          </div>
+        )}
+        {days.length > 0 && (
+          <div className="text-right">
+            <Link to="/games" className="text-sm text-accent hover:underline">
+              All games →
+            </Link>
           </div>
         )}
       </section>

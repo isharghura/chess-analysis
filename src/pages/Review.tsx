@@ -34,6 +34,9 @@ import { formatEval, pct } from '../lib/format'
 import { useSwipe } from '../lib/swipe'
 import { useWakeLock } from '../lib/wakeLock'
 import { track } from '../lib/analytics'
+import { useSeen } from '../lib/seen'
+import { useBatch } from '../analysis/batch'
+import { isFriendGame } from '../import/owner'
 import { encodeShare, shareUrl } from '../share/share'
 import { useSettings } from '../settings'
 import { playSound, soundForSan } from '../theme/sound'
@@ -81,6 +84,24 @@ export default function ReviewPage() {
   return <ReviewView key={game.id} game={game} savedAnalysis={analysis ?? null} />
 }
 
+/** The game played before this one: yours if it's yours, the same friend's if it's a friend's. */
+async function olderGame(game: GameRecord): Promise<GameRecord | null> {
+  const friend = isFriendGame(game)
+  const g = await db.games
+    .where('date')
+    .below(game.date)
+    .reverse()
+    .filter((x) => (friend ? x.owner === game.owner : !isFriendGame(x)))
+    .first()
+  return g ?? null
+}
+
+/** "vs magnus" for your games, "alice vs bob" otherwise. */
+function opponentLabel(g: GameRecord) {
+  if (g.userColor) return `vs ${g.userColor === 'white' ? g.black.name : g.white.name}`
+  return `${g.white.name} vs ${g.black.name}`
+}
+
 function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: AnalysisRecord | null }) {
   const settings = useSettings()
   const navigate = useNavigate()
@@ -89,6 +110,21 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const n = parsed.moves.length
   const sans = useMemo(() => parsed.moves.map((m) => m.san), [parsed])
   const startsWithBlack = parsed.startFen.split(' ')[1] === 'b'
+
+  // ---- Next game: work back through your games without a trip to Home ----
+  const nextGame = useLiveQuery(() => olderGame(game), [game.id, game.date])
+  const nextId = nextGame?.id
+  const hasReview = !!savedAnalysis
+  useEffect(() => useSeen.getState().mark(game.id), [game.id])
+  // Once this game's review is saved, review the next one in the background so it opens at once.
+  useEffect(() => {
+    if (hasReview && nextId) useBatch.getState().enqueue([nextId])
+  }, [hasReview, nextId])
+  const goNext = () => {
+    if (!nextId) return
+    track('next_game_clicked')
+    navigate(`/review/${encodeURIComponent(nextId)}`)
+  }
 
   const [search] = useSearchParams()
   const [ply, setPly] = useState(() => Math.max(0, Math.min(n, Number(search.get('ply')) || 0)))
@@ -274,6 +310,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       else if (e.key === 'ArrowUp' || e.key === 'Home') goto(0)
       else if (e.key === 'ArrowDown' || e.key === 'End') goto(n)
       else if (e.key === 'f') setOrientation((o) => (o === 'white' ? 'black' : 'white'))
+      else if (e.key === 'n' && nextId) goNext()
       else if (e.key === ' ' && live.lines[0]) {
         e.preventDefault()
         playLine([live.lines[0].pv[0]])
@@ -508,6 +545,16 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             title="Open this position on the analysis board"
             onClick={() => navigate(`/analysis?${new URLSearchParams({ fen, ...(orientation === 'black' ? { o: 'b' } : {}) })}`)}
           />
+          {nextGame && (
+            <button
+              className="btn-ghost flex h-11 shrink-0 items-center gap-0.5 px-3 text-sm font-medium text-accent sm:h-10"
+              onClick={goNext}
+              title={`Next game: ${opponentLabel(nextGame)} (n)`}
+            >
+              Next<span className="hidden sm:inline">&nbsp;game</span>
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          )}
         </div>
         {/* On a phone the panel is below the fold: keep the verdict on the move, or the retry prompt, next to the board. */}
         {retryPanel ? (
