@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js'
 import { PIECE_NAME, PIECE_VALUE, materialBalance, parseUci, playUci } from '../lib/chess'
+import { openingName } from '../openings/book'
 import { hangingValue } from './sacrifice'
 import type { MoveClass } from './types'
 
@@ -57,8 +58,11 @@ export interface CoachInput {
 export function coachText(c: CoachInput): string {
   const better = c.bestSan ? ` Best was ${c.bestSan}.` : ''
   switch (c.cls) {
-    case 'book':
-      return `${c.san} is a book move.`
+    case 'book': {
+      // The headline already says it's a book move: name the opening instead, when it has a name.
+      const opening = openingName(c.fenAfter)
+      return opening ? `Opening theory: ${opening.name}.` : `${c.san} is a book move.`
+    }
     case 'forced':
       return `${c.san} was the only legal move.`
     case 'brilliant':
