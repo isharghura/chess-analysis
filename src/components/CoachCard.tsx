@@ -1,0 +1,39 @@
+import type { MoveClass, MoveReview } from '../analysis/types'
+import { moveQuip } from '../lib/quips'
+import { ClassIcon } from './ClassIcon'
+import { CLASS_META } from './classMeta'
+
+/** Verdicts that come with an arrow for the better move. */
+export const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'])
+
+/** The coach card's headline: "Nf3 is best", "Bxe7 is a blunder". */
+const VERDICT: Record<MoveClass, string> = {
+  brilliant: 'brilliant',
+  great: 'great',
+  best: 'best',
+  excellent: 'excellent',
+  good: 'good',
+  book: 'a book move',
+  forced: 'forced',
+  inaccuracy: 'an inaccuracy',
+  mistake: 'a mistake',
+  miss: 'a miss',
+  blunder: 'a blunder',
+}
+
+export function CoachCard({ review }: { review: MoveReview }) {
+  const meta = CLASS_META[review.cls]
+  const quip = moveQuip(review.cls, `${review.ply}${review.san}${review.fenBefore}`)
+  return (
+    <div className="flex gap-3 rounded-lg p-3" style={{ background: `${meta.color}22` }}>
+      <ClassIcon cls={review.cls} size={28} />
+      <div className="min-w-0 text-sm">
+        <div className="font-semibold" style={{ color: meta.color }}>
+          {review.san} is {VERDICT[review.cls]}
+        </div>
+        <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>
+        {quip && <div className="mt-1 text-xs italic text-stone-500">{quip}</div>}
+      </div>
+    </div>
+  )
+}

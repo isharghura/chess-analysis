@@ -1,4 +1,4 @@
-import { Bot, ChartColumn, House, ListChecks, Puzzle, Settings as SettingsIcon, Users } from 'lucide-react'
+import { Bot, ChartColumn, House, ListChecks, Microscope, Puzzle, Settings as SettingsIcon, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { useBatch } from './analysis/batch'
@@ -18,6 +18,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 const Play = lazy(() => import('./pages/Play'))
 const Shared = lazy(() => import('./pages/Shared'))
 const Compare = lazy(() => import('./pages/Compare'))
+const Analysis = lazy(() => import('./pages/Analysis'))
 
 const NAV = [
   { to: '/', label: 'Home', icon: House, tab: true },
@@ -25,6 +26,7 @@ const NAV = [
   { to: '/play', label: 'Play', icon: Bot, tab: true },
   { to: '/stats', label: 'Stats', icon: ChartColumn, tab: true },
   { to: '/puzzles', label: 'Puzzles', icon: Puzzle, tab: true },
+  { to: '/analysis', label: 'Analysis', icon: Microscope, tab: false },
   { to: '/compare', label: 'Compare', icon: Users, tab: false },
   { to: '/settings', label: 'Settings', icon: SettingsIcon, tab: false },
 ]
@@ -81,7 +83,7 @@ function Header() {
             <span className="hidden text-[10px] font-medium text-stone-500 sm:block">one more game, then review it</span>
           </span>
         </NavLink>
-        {/* Phones: just Compare and Settings, on the right; the rest are in the bottom bar. */}
+        {/* Phones: just Analysis, Compare and Settings, on the right; the rest are in the bottom bar. */}
         <nav className="order-last flex gap-0.5 overflow-x-auto md:order-none">
           {NAV.slice(1).map((n) => (
             <NavLink
@@ -170,6 +172,7 @@ export default function App() {
           <Route path="/s" element={<Shared />} />
           <Route path="/compare" element={<Compare />} />
           <Route path="/play" element={<Play />} />
+          <Route path="/analysis" element={<Analysis />} />
         </Routes>
       </Suspense>
       </div>

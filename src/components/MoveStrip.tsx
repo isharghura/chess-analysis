@@ -12,7 +12,7 @@ const FLAGGED = new Set<MoveClass>(['brilliant', 'great', 'inaccuracy', 'mistake
  */
 export const MoveStrip = memo(function MoveStrip(props: {
   sans: string[]
-  reviews?: MoveReview[]
+  reviews?: (MoveReview | undefined)[]
   ply: number
   startsWithBlack?: boolean
   onSelect: (ply: number) => void

@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { applyDeeperEval, parseGame, reviewGame, type ReviewProgress } from '../analysis/reviewGame'
 import { useVariationReview } from '../analysis/variationReview'
 import { whiteWin } from '../analysis/winChance'
@@ -18,11 +18,12 @@ import { MoveList } from '../components/MoveList'
 import { MoveStrip } from '../components/MoveStrip'
 import { ReviewSummary } from '../components/ReviewSummary'
 import { LoadingQuip } from '../components/LoadingQuip'
-import { moveQuip } from '../lib/quips'
+import { CoachCard, SHOW_BETTER } from '../components/CoachCard'
+import { NavButton } from '../components/NavButton'
 import { CoachPanel } from '../components/CoachPanel'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
 import { gamePrompt } from '../coach/prompt'
-import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
+import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Microscope } from 'lucide-react'
 import { db, type AnalysisRecord, type GameRecord } from '../db/db'
 import { useLiveAnalysis } from '../engine/manager'
 import { getFullPool, getPool, releaseFullPool } from '../engine/pool'
@@ -57,21 +58,6 @@ interface Variation {
 const NO_REVIEWS: MoveReview[] = []
 const PROGRESS_MS = 250
 const RETRY_CLASSES = new Set<MoveClass>(['mistake', 'miss', 'blunder'])
-const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'])
-/** The coach card's headline: "Nf3 is best", "Bxe7 is a blunder". */
-const VERDICT: Record<MoveClass, string> = {
-  brilliant: 'brilliant',
-  great: 'great',
-  best: 'best',
-  excellent: 'excellent',
-  good: 'good',
-  book: 'a book move',
-  forced: 'forced',
-  inaccuracy: 'an inaccuracy',
-  mistake: 'a mistake',
-  miss: 'a miss',
-  blunder: 'a blunder',
-}
 
 export default function ReviewPage() {
   const { id } = useParams()
@@ -97,6 +83,7 @@ export default function ReviewPage() {
 
 function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: AnalysisRecord | null }) {
   const settings = useSettings()
+  const navigate = useNavigate()
   const parsed = useMemo(() => parseGame(game.pgn), [game.pgn])
   const clocks = useMemo(() => parseClocks(game.pgn), [game.pgn])
   const n = parsed.moves.length
@@ -516,6 +503,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           <NavButton icon={ChevronRight} title="Forward (→)" onClick={() => step(1)} repeat />
           <NavButton icon={ChevronsRight} title="End (↓)" onClick={() => goto(n)} />
           <NavButton icon={ArrowUpDown} title="Flip board (f)" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} />
+          <NavButton
+            icon={Microscope}
+            title="Open this position on the analysis board"
+            onClick={() => navigate(`/analysis?${new URLSearchParams({ fen, ...(orientation === 'black' ? { o: 'b' } : {}) })}`)}
+          />
         </div>
         {/* On a phone the panel is below the fold: keep the verdict on the move, or the retry prompt, next to the board. */}
         {retryPanel ? (
@@ -717,49 +709,6 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   )
 }
 
-/** With `repeat`, holding the button keeps stepping (after a short pause), like holding an arrow key. */
-function NavButton(props: { icon: LucideIcon; title: string; onClick: () => void; repeat?: boolean }) {
-  const onClick = useRef(props.onClick)
-  useEffect(() => {
-    onClick.current = props.onClick
-  })
-  const timer = useRef<{ delay?: ReturnType<typeof setTimeout>; tick?: ReturnType<typeof setInterval>; fired: boolean }>({ fired: false })
-  const stop = () => {
-    clearTimeout(timer.current.delay)
-    clearInterval(timer.current.tick)
-  }
-  useEffect(() => stop, [])
-  const Icon = props.icon
-  return (
-    <button
-      className="btn-ghost h-11 flex-1 select-none sm:h-10 sm:w-14 sm:flex-none"
-      title={props.title}
-      aria-label={props.title}
-      onPointerDown={(e) => {
-        if (!props.repeat || e.button !== 0) return
-        stop()
-        timer.current.fired = false
-        timer.current.delay = setTimeout(() => {
-          timer.current.fired = true
-          onClick.current()
-          timer.current.tick = setInterval(() => onClick.current(), 110)
-        }, 350)
-      }}
-      onPointerUp={stop}
-      onPointerLeave={stop}
-      onPointerCancel={stop}
-      onContextMenu={(e) => props.repeat && e.preventDefault()}
-      onClick={() => {
-        // A hold already stepped; the click that ends it shouldn't step once more.
-        if (timer.current.fired) timer.current.fired = false
-        else props.onClick()
-      }}
-    >
-      <Icon size={22} aria-hidden />
-    </button>
-  )
-}
-
 function formatClock(s: number) {
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
@@ -782,23 +731,6 @@ function PlayerBar(props: { game: GameRecord; color: 'w' | 'b'; clock: number | 
       {props.clock !== null && (
         <span className="rounded bg-black/5 px-2 py-0.5 font-mono text-sm tabular-nums dark:bg-white/10">{formatClock(props.clock)}</span>
       )}
-    </div>
-  )
-}
-
-function CoachCard({ review }: { review: MoveReview }) {
-  const meta = CLASS_META[review.cls]
-  const quip = moveQuip(review.cls, `${review.ply}${review.san}${review.fenBefore}`)
-  return (
-    <div className="flex gap-3 rounded-lg p-3" style={{ background: `${meta.color}22` }}>
-      <ClassIcon cls={review.cls} size={28} />
-      <div className="min-w-0 text-sm">
-        <div className="font-semibold" style={{ color: meta.color }}>
-          {review.san} is {VERDICT[review.cls]}
-        </div>
-        <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>
-        {quip && <div className="mt-1 text-xs italic text-stone-500">{quip}</div>}
-      </div>
     </div>
   )
 }
