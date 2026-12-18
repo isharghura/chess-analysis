@@ -443,11 +443,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const bottomPlayer = orientation === 'white' ? 'w' : 'b'
 
   return (
-    <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-5">
+    <div className="mx-auto grid max-w-[1400px] gap-4 px-1.5 py-3 sm:p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-5">
       {/* Board column */}
       <div ref={boardColumn} className="mx-auto w-full min-w-0 touch-pan-y touch-pinch-zoom" style={{ maxWidth: 'min(100%, calc(100dvh - 170px))' }}>
         <PlayerBar game={game} color={topPlayer} clock={clockAt(topPlayer)} accuracy={summary?.accuracy[colorName(topPlayer)]} />
-        <div className="my-1.5 flex gap-2">
+        <div className="my-1.5 flex gap-[3px] sm:gap-2">
           <div className="flex">
             <EvalBar score={barScore} orientation={orientation} />
           </div>

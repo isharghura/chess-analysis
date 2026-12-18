@@ -240,7 +240,7 @@ export default function PlayPage() {
   const userSide = orientation === 'white' ? 'w' : 'b'
 
   return (
-    <div className="mx-auto grid max-w-[1400px] gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_380px] lg:p-5">
+    <div className="mx-auto grid max-w-[1400px] gap-4 px-1.5 py-3 sm:p-3 lg:grid-cols-[minmax(0,1fr)_380px] lg:p-5">
       <div className="mx-auto w-full" style={{ maxWidth: 'min(100%, calc(100dvh - 150px))' }}>
         <Bar
           icon={<Bot size={16} />}
