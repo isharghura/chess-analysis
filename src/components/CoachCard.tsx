@@ -31,7 +31,7 @@ export function CoachCard({ review }: { review: MoveReview }) {
     <div className="flex gap-3 rounded-lg p-3" style={{ background: `${meta.color}22` }}>
       <ClassIcon cls={review.cls} size={28} />
       <div className="min-w-0 text-sm">
-        <div className="font-semibold" style={{ color: meta.color }}>
+        <div className="font-semibold" style={{ color: meta.ink }}>
           {review.san} is {VERDICT[review.cls]}
         </div>
         {!restates && <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>}

@@ -73,7 +73,7 @@ const StripMove = memo(function StripMove(props: {
         ref={props.activeRef}
         onClick={() => props.onSelect(props.ply)}
         className={`flex h-8 items-center gap-1 rounded px-1.5 ${isActive ? 'bg-accent/25 font-semibold' : ''}`}
-        style={flagged ? { color: CLASS_META[flagged].color } : undefined}
+        style={flagged ? { color: CLASS_META[flagged].ink } : undefined}
       >
         {flagged && <ClassIcon cls={flagged} size={14} />}
         {props.san}

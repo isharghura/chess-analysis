@@ -13,17 +13,17 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   /* Headings and headline numbers. */
   --font-display: 'Source Serif 4 Variable', Georgia, serif;
-  --color-brilliant: #1baca6;
-  --color-great: #5c8bb0;
-  --color-best: #81b64c;
-  --color-excellent: #81b64c;
-  --color-good: #77915f;
-  --color-book: #a88865;
-  --color-forced: #8f8f8f;
-  --color-inaccuracy: #f0c15c;
-  --color-mistake: #e6912c;
-  --color-miss: #ee6b55;
-  --color-blunder: #ca3431;
+  --color-brilliant: #2a9486;
+  --color-great: #4a759a;
+  --color-best: #76a03a;
+  --color-excellent: #3f8c63;
+  --color-good: #7f8a57;
+  --color-book: #8a6545;
+  --color-forced: #857c71;
+  --color-inaccuracy: #d39c35;
+  --color-mistake: #c46a2c;
+  --color-miss: #c24f6c;
+  --color-blunder: #a62f2b;
 }
 
 :root {
@@ -103,8 +103,8 @@ cg-board square.check {
 /* Last move tinted by its classification. */
 cg-board square.cls-brilliant { background-color: color-mix(in srgb, var(--color-brilliant) 55%, transparent); }
 cg-board square.cls-great { background-color: color-mix(in srgb, var(--color-great) 55%, transparent); }
-cg-board square.cls-best,
-cg-board square.cls-excellent { background-color: color-mix(in srgb, var(--color-best) 50%, transparent); }
+cg-board square.cls-best { background-color: color-mix(in srgb, var(--color-best) 50%, transparent); }
+cg-board square.cls-excellent { background-color: color-mix(in srgb, var(--color-excellent) 50%, transparent); }
 cg-board square.cls-good { background-color: color-mix(in srgb, var(--color-good) 50%, transparent); }
 cg-board square.cls-book { background-color: color-mix(in srgb, var(--color-book) 50%, transparent); }
 cg-board square.cls-forced { background-color: color-mix(in srgb, var(--color-forced) 50%, transparent); }
@@ -197,6 +197,18 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --accent-ink: #f6efe0;
   /* Native checkboxes, radios and sliders. */
   accent-color: var(--accent);
+  /* Move-class text: the badge colour darkened just enough for 4.5:1 on the page. */
+  --ink-brilliant: #237c70;
+  --ink-great: #497498;
+  --ink-best: #59792c;
+  --ink-excellent: #387c58;
+  --ink-good: #6b7449;
+  --ink-book: #8a6545;
+  --ink-forced: #776f65;
+  --ink-inaccuracy: #8f681f;
+  --ink-mistake: #a95b26;
+  --ink-miss: #bf4664;
+  --ink-blunder: #a62f2b;
 }
 .dark {
   --series-1: #e6d8bd;
@@ -210,6 +222,18 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --card-surface: #262522;
   --accent: #f3ead8;
   --accent-ink: #1b1916;
+  /* Lightened for 4.5:1 on the dark page; Blunder is also more saturated so it stays apart from Miss. */
+  --ink-brilliant: #2a9486;
+  --ink-great: #5c8ab1;
+  --ink-best: #76a03a;
+  --ink-excellent: #439569;
+  --ink-good: #7f8a57;
+  --ink-book: #aa7d55;
+  --ink-forced: #8d8479;
+  --ink-inaccuracy: #d39c35;
+  --ink-mistake: #ca6d2d;
+  --ink-miss: #ca667f;
+  --ink-blunder: #e35652;
 }
 
 @keyframes toast-in {

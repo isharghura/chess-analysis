@@ -14,36 +14,54 @@ export interface GlyphPart {
 
 export interface ClassMeta {
   label: string
+  /** Badge fill. A plain hex, since it also goes into SVG markup strings and `${color}22` tints. */
   color: string
+  /** Text colour for the class: a CSS variable whose light and dark values reach 4.5:1 (see index.css). */
+  ink: string
   glyph: GlyphPart[]
 }
 
-/** Four-pointed spark centred on (x, y) with radius r. */
-const spark = (x: number, y: number, r: number) =>
-  `M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`
 const ring = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
+/** Annotation "!" centred on x: a bar and a dot. */
+const excl = (x: number, w: number): GlyphPart[] => [
+  { d: `M${x} 5.2v8.2`, stroke: w },
+  { d: ring(x, 18.2, w * 0.56), fill: true },
+]
+/** Annotation "?" centred on x, with a hook of half-width h. */
+const quest = (x: number, h: number, w: number): GlyphPart[] => [
+  { d: `M${x - h} 8.6a${h} ${h} 0 1 1 ${h * 1.55} ${h * 0.82}c-${h * 0.45} ${h * 0.3}-${h * 0.55} ${h * 0.55}-${h * 0.55} 1.6v.8`, stroke: w },
+  { d: ring(x, 18.2, w * 0.56), fill: true },
+]
 
+/**
+ * Good moves use the standard annotation marks (!!, !) and bad ones (?!, ?, ??) where
+ * chess has them; Best (crown), Excellent (two ticks, one up from Good), Book, Forced
+ * and Miss use our own shapes. Colours are the "Tavern" set: warm, earthy, picked to
+ * sit with the stout and foam accent.
+ */
 export const CLASS_META: Record<MoveClass, ClassMeta> = {
-  brilliant: {
-    label: 'Brilliant',
-    color: '#1baca6',
-    glyph: [{ d: spark(10, 13.5, 6.8), fill: true }, { d: spark(17.2, 6.8, 3.6), fill: true }],
-  },
-  great: { label: 'Great', color: '#5c8bb0', glyph: [{ d: spark(12, 12, 8), fill: true }] },
+  brilliant: { label: 'Brilliant', color: '#2a9486', ink: 'var(--ink-brilliant)', glyph: [...excl(8.6, 3), ...excl(15.4, 3)] },
+  great: { label: 'Great', color: '#4a759a', ink: 'var(--ink-great)', glyph: excl(12, 3.4) },
   best: {
     label: 'Best',
-    color: '#81b64c',
-    glyph: [{ d: 'M5.2 16.2 4.6 8.4l4.3 3.4L12 5.6l3.1 6.2 4.3-3.4-.6 7.8Z', fill: true }, { d: 'M5.6 18.6h12.8', stroke: 2.2 }],
+    color: '#76a03a',
+    ink: 'var(--ink-best)',
+    glyph: [{ d: 'M4.4 17.6 3.6 7.4l5 4L12 4.6l3.4 6.8 5-4-.8 10.2Z', fill: true }],
   },
   excellent: {
     label: 'Excellent',
-    color: '#81b64c',
-    glyph: [{ d: 'M7 17l5-5 5 5', stroke: 2.8 }, { d: 'M7 11.5l5-5 5 5', stroke: 2.8 }],
+    color: '#3f8c63',
+    ink: 'var(--ink-excellent)',
+    glyph: [
+      { d: 'M2.6 12.4l3.6 3.7 6.4-8.1', stroke: 3.1 },
+      { d: 'M10.9 15.2l.9.9 7.6-9.4', stroke: 3.1 },
+    ],
   },
-  good: { label: 'Good', color: '#77915f', glyph: [{ d: 'M6.5 12.5l3.8 3.8 7.2-8.6', stroke: 3 }] },
+  good: { label: 'Good', color: '#7f8a57', ink: 'var(--ink-good)', glyph: [{ d: 'M6.5 12.5l3.8 3.8 7.2-8.6', stroke: 3 }] },
   book: {
     label: 'Book',
-    color: '#a88865',
+    color: '#8a6545',
+    ink: 'var(--ink-book)',
     glyph: [
       { d: 'M12 7.6C10 6.1 7.1 6 4.8 6.9v10.6c2.3-.9 5.2-.8 7.2.7 2-1.5 4.9-1.6 7.2-.7V6.9C16.9 6 14 6.1 12 7.6Z', fill: true },
       { d: 'M12 8v9.6', stroke: 1.3, cut: true },
@@ -51,24 +69,17 @@ export const CLASS_META: Record<MoveClass, ClassMeta> = {
   },
   forced: {
     label: 'Forced',
-    color: '#8f8f8f',
+    color: '#857c71',
+    ink: 'var(--ink-forced)',
     glyph: [
       { d: 'M7 11h10v7.5H7Z', fill: true },
       { d: 'M9.2 11V8.6a2.8 2.8 0 0 1 5.6 0V11', stroke: 2.2 },
     ],
   },
-  inaccuracy: {
-    label: 'Inaccuracy',
-    color: '#f0c15c',
-    glyph: [{ d: 'M4.8 12.5c2.4-4.6 4.8-4.6 7.2 0s4.8 4.6 7.2 0', stroke: 2.8 }],
-  },
-  mistake: {
-    label: 'Mistake',
-    color: '#e6912c',
-    glyph: [{ d: 'M4.8 8.2l5.4 5.4 3.4-3.4 5.6 5.6', stroke: 2.7 }, { d: 'M14.2 15.8h5v-5', stroke: 2.7 }],
-  },
-  miss: { label: 'Miss', color: '#ee6b55', glyph: [{ d: ring(12, 12, 6.6), stroke: 2.2 }, { d: ring(12, 12, 2.4), stroke: 2.2 }] },
-  blunder: { label: 'Blunder', color: '#ca3431', glyph: [{ d: 'M13.6 3.8 6.4 13.6h5.1l-1.1 6.6 7.2-9.8h-5.1Z', fill: true }] },
+  inaccuracy: { label: 'Inaccuracy', color: '#d39c35', ink: 'var(--ink-inaccuracy)', glyph: [...quest(8.2, 3, 2.7), ...excl(16.6, 2.9)] },
+  mistake: { label: 'Mistake', color: '#c46a2c', ink: 'var(--ink-mistake)', glyph: quest(12, 3.9, 3.2) },
+  miss: { label: 'Miss', color: '#c24f6c', ink: 'var(--ink-miss)', glyph: [{ d: 'M7.4 7.4l9.2 9.2M16.6 7.4l-9.2 9.2', stroke: 3.2 }] },
+  blunder: { label: 'Blunder', color: '#a62f2b', ink: 'var(--ink-blunder)', glyph: [...quest(7.3, 2.7, 2.6), ...quest(16.7, 2.7, 2.6)] },
 }
 
 /** Rounded-square badge the glyphs sit on (24×24). */
