@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { applyDeeperEval, parseGame, reviewGame, type ReviewProgress } from '../analysis/reviewGame'
+import { useVariationReview } from '../analysis/variationReview'
 import { whiteWin } from '../analysis/winChance'
 import { loadBook } from '../openings/book'
 import type { MoveClass, MoveReview } from '../analysis/types'
@@ -179,12 +180,22 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const varMove = variation && variation.idx > 0 ? variation.moves[variation.idx - 1] : null
   const fen = varMove ? varMove.fen : parsed.fens[variation ? variation.basePly : ply]
   const mainMove = !variation && ply > 0 ? parsed.moves[ply - 1] : null
-  const review = !variation && ply > 0 ? reviews?.[ply - 1] : undefined
+  const mainReview = !variation && ply > 0 ? reviews?.[ply - 1] : undefined
   const chess = useMemo(() => new Chess(fen), [fen])
   const turnColor = chess.turn() === 'w' ? 'white' : 'black'
 
   const retryTarget = retry ? reviews?.[retry.queue[retry.idx] - 1] : undefined
   const live = useLiveAnalysis(fen, liveOn && !reviewing && retry === null)
+
+  // Moves tried in a side line get rated like the game's own.
+  const varReviews = useVariationReview(
+    parsed,
+    retry ? null : savedAnalysis,
+    variation ? { basePly: variation.basePly, ucis: variation.moves.map((m) => m.uci) } : null,
+  )
+  const review = mainReview ?? (variation && variation.idx > 0 ? varReviews[variation.idx - 1] : undefined)
+  // The move that led to the current position, in the game or in the side line.
+  const shownMove = mainMove ?? varMove
 
   // Eval shown on the bar: live engine if running, else stored review eval.
   const storedEval = !variation ? positions[ply] : undefined
@@ -396,10 +407,10 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     const h = parseUci(hoverHuman)
     shapes.push({ orig: h.from as Key, dest: h.to as Key, brush: 'human' })
   }
-  if (review && mainMove && !retry) {
-    shapes.push({ orig: mainMove.to as Key, customSvg: { html: classBadgeSvg(review.cls), center: 'orig' } })
-    highlights.set(mainMove.from, `cls-${review.cls}`)
-    highlights.set(mainMove.to, `cls-${review.cls}`)
+  if (review && shownMove && !retry) {
+    shapes.push({ orig: shownMove.to as Key, customSvg: { html: classBadgeSvg(review.cls), center: 'orig' } })
+    highlights.set(shownMove.from, `cls-${review.cls}`)
+    highlights.set(shownMove.to, `cls-${review.cls}`)
     if (SHOW_BETTER.has(review.cls) && review.bestUci && review.bestUci !== review.uci && settings.showBestArrow) {
       const b = parseUci(review.bestUci)
       shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'good' })
@@ -607,8 +618,14 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                   <button
                     key={i}
                     onClick={() => setVariation({ ...variation, idx: i + 1 })}
-                    className={`rounded px-1 ${i + 1 === variation.idx ? 'bg-accent/30' : ''}`}
+                    className={`flex items-center gap-1 rounded px-1 ${i + 1 === variation.idx ? 'bg-accent/30' : ''}`}
                   >
+                    {varReviews[i] ? (
+                      <ClassIcon cls={varReviews[i]!.cls} size={14} />
+                    ) : (
+                      savedAnalysis &&
+                      !retry && <span className="h-3.5 w-3.5 animate-pulse rounded-full bg-black/10 dark:bg-white/15" title="Rating this move…" />
+                    )}
                     {m.san}
                   </button>
                 ))}
