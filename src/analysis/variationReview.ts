@@ -46,13 +46,14 @@ export function reviewVariation(
 /**
  * Reviews of a side line's moves, filled in as the engine pool evaluates the
  * positions after them (at the review's depth). An entry is undefined while its
- * move is still being looked at.
+ * move is still being looked at. `after` holds those evals, so the best reply to
+ * each move is known too.
  */
 export function useVariationReview(
   game: ParsedGame,
   saved: { positions: PositionEval[]; moves: MoveReview[] } | null,
   line: { basePly: number; ucis: string[] } | null,
-): (MoveReview | undefined)[] {
+): { reviews: (MoveReview | undefined)[]; after: (PositionEval | undefined)[] } {
   // Evals by position, kept while the page is open, so stepping back and forth
   // through a line (or trying another move) doesn't search a position twice.
   const [evals, setEvals] = useState(() => new Map<string, PositionEval>())
@@ -104,10 +105,10 @@ export function useVariationReview(
   }, [active, fens, basePly, evals])
 
   return useMemo(() => {
-    if (!saved || !bookReady || basePly === undefined || fens.length === 0) return []
     const after = fens.map((f) => evals.get(fenKey(f)))
+    if (!saved || !bookReady || basePly === undefined || fens.length === 0) return { reviews: [], after }
     const reviews: (MoveReview | undefined)[] = reviewVariation(game, saved, basePly, key.split(' '), after)
     while (reviews.length < fens.length) reviews.push(undefined)
-    return reviews
+    return { reviews, after }
   }, [game, saved, bookReady, basePly, key, fens, evals])
 }

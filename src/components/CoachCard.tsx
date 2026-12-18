@@ -7,7 +7,7 @@ import { CLASS_META } from './classMeta'
 export const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'])
 
 /** The coach card's headline: "Nf3 is best", "Bxe7 is a blunder". */
-const VERDICT: Record<MoveClass, string> = {
+export const VERDICT: Record<MoveClass, string> = {
   brilliant: 'brilliant',
   great: 'great',
   best: 'best',
