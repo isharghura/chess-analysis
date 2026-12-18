@@ -14,6 +14,7 @@ import { EngineLines } from '../components/EngineLines'
 import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
 import { MoveStrip } from '../components/MoveStrip'
+import { OpeningName } from '../components/OpeningName'
 import { MoveTreeView } from '../components/MoveTreeView'
 import { NavButton } from '../components/NavButton'
 import { useLiveAnalysis } from '../engine/manager'
@@ -97,6 +98,7 @@ export default function AnalysisPage() {
   // The line through the current move, as the strip, graph and accuracy show it.
   const line = useMemo(() => lineThrough(tree, current), [tree, current])
   const ply = pathTo(current).length
+  const openingFens = useMemo(() => [startFen, ...pathTo(current).map((id) => tree.nodes.get(id)!.fen)], [tree, current, startFen])
 
   // ---- Navigation ----
   const select = useCallback(
@@ -243,6 +245,7 @@ export default function AnalysisPage() {
         <SideBar color={orientation} accuracy={accuracy} />
         {hasMoves && (
           <div className="mt-1.5 lg:hidden">
+            <OpeningName fens={openingFens} className="mb-1 px-1" />
             <MoveStrip sans={sans} reviews={lineReviews} ply={ply} startsWithBlack={startsWithBlack} onSelect={goto} />
           </div>
         )}
@@ -277,6 +280,7 @@ export default function AnalysisPage() {
           <div className="hidden lg:block">
             <Verdict review={review} pending={!!pending} />
           </div>
+          {hasMoves && <OpeningName fens={openingFens} className="hidden lg:block" />}
           {hasMoves && <MoveTreeView tree={tree} current={current} reviews={reviews} onSelect={select} />}
           {current !== ROOT && (
             <div className="flex gap-2">
