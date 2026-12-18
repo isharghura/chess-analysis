@@ -5,7 +5,7 @@ import { scrollWithin } from '../lib/scroll'
 
 export const MoveList = memo(function MoveList(props: {
   sans: string[]
-  reviews?: MoveReview[]
+  reviews?: (MoveReview | undefined)[]
   ply: number
   startsWithBlack?: boolean
   onSelect: (ply: number) => void
