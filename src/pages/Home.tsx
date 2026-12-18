@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { myGames, weeklyReport } from '../stats/weekly'
@@ -7,8 +8,8 @@ import { db, type GameRecord } from '../db/db'
 import { useImport } from '../import/importStore'
 import { gameFromPgn } from '../import/pgn'
 import { loadBook } from '../openings/book'
-import { otherPlatform, useSettings, type Account } from '../settings'
-import { isFriendGame } from '../import/owner'
+import { accountKey, otherPlatform, useSettings, type Account } from '../settings'
+import { isFriendGame, ownerKey } from '../import/owner'
 import { GameRow } from '../components/GameRow'
 import { AccountChips, OtherSiteNudge, SyncLine } from '../components/AccountSync'
 import { AccountForm } from '../components/AccountForm'
@@ -61,8 +62,26 @@ function Welcome() {
 }
 
 /** You've been here before: your newest games first, everything else below. */
-function Returning({ games }: { games: GameRecord[] | undefined }) {
+function Returning({ games: all }: { games: GameRecord[] | undefined }) {
   const accounts = useSettings((s) => s.accounts)
+  // Tapping an account chip shows only that account's games. Dropped if the account is removed.
+  const [picked, setPicked] = useState<Account | null>(null)
+  const filter = picked && accounts.some((a) => accountKey(a) === accountKey(picked)) ? picked : null
+  const filtered = useLiveQuery(
+    async () =>
+      filter
+        ? (await db.games.where('owner').equals(ownerKey(filter.platform, filter.username)).reverse().sortBy('date')).slice(0, RECENT)
+        : undefined,
+    [filter?.platform, filter?.username],
+  )
+  const games = filter ? filtered : all
+  const pick = (a: Account | null) => {
+    if (a) track('account_filter_used')
+    setPicked(a)
+    setAdded(null)
+  }
+  // The account you just added, so its games are one tap away even when they're older than your newest ten.
+  const [added, setAdded] = useState<{ account: Account; newGames: number } | null>(null)
   const imp = useImport()
   const active = useBatch((s) => s.active)
   const queued = useBatch((s) => s.queue)
@@ -74,9 +93,14 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
   }, [ids])
   // The add-account form opens in the header; `site` is the site it starts on (null: the last one you picked).
   const [adding, setAdding] = useState<{ site: Account['platform'] | null } | null>(null)
-  const openAdd = (from: 'home' | 'nudge', site: Account['platform'] | null) => {
+  const openAdd = (from: 'home' | 'nudge' | 'empty', site: Account['platform'] | null) => {
     track('add_account_opened', { from })
+    setAdded(null)
     setAdding({ site })
+  }
+  const onAdded = (account: Account, newGames: number) => {
+    setAdding(null)
+    setAdded({ account: { platform: account.platform, username: account.username.trim().toLowerCase() }, newGames })
   }
   const [pgnOpen, setPgnOpen] = useState(false)
   const days = useMemo(() => groupByDay(games ?? []), [games])
@@ -104,22 +128,31 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
             </button>
           )}
         </div>
-        <AccountChips adding={!!adding} onAdd={() => (adding ? setAdding(null) : openAdd('home', otherPlatform(accounts)))} />
+        <AccountChips
+          adding={!!adding}
+          onAdd={() => (adding ? setAdding(null) : openAdd('home', otherPlatform(accounts)))}
+          filter={filter}
+          onFilter={pick}
+        />
         {adding ? (
-          <AccountForm initialPlatform={adding.site} autoFocus onDone={() => setAdding(null)} onCancel={() => setAdding(null)} />
+          <AccountForm initialPlatform={adding.site} autoFocus onDone={onAdded} onCancel={() => setAdding(null)} />
+        ) : added ? (
+          <AddedLine {...added} onShow={() => pick(added.account)} onClose={() => setAdded(null)} />
         ) : (
-          <OtherSiteNudge onAdd={(site) => openAdd('nudge', site)} />
+          // Only alongside games: on an empty list the way forward is the button in the list.
+          days.length > 0 && !filter && <OtherSiteNudge onAdd={(site) => openAdd('nudge', site)} />
         )}
         {days.length > 0 ? (
           <div className="card divide-y divide-black/5 dark:divide-white/5">
-            {days.map(({ label, games }) => (
+            {days.map(({ label, games: dayGames }) => (
               <div key={label}>
                 <div className="bg-black/[0.02] px-4 py-1.5 text-xs font-medium text-stone-500 dark:bg-white/[0.02]">{label}</div>
                 <div className="divide-y divide-black/5 dark:divide-white/5">
-                  {games.map((g) => (
+                  {dayGames.map((g) => (
                     <GameRow
                       key={g.id}
                       game={g}
+                      onOpen={() => track('home_game_opened', { index: ids.indexOf(g.id), fresh: !isSeen(seen, g), filtered: !!filter })}
                       summary={summaries?.get(g.id)}
                       reviewing={active.includes(g.id) || queued.includes(g.id)}
                       fresh={!isSeen(seen, g)}
@@ -130,11 +163,24 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
             ))}
           </div>
         ) : (
-          <div className="card p-5 text-sm text-stone-500">
-            {syncing ? 'Fetching your games…' : accounts.length > 0 ? 'No games found yet. Play one, then come back here.' : 'No games yet.'}
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-5 text-sm text-stone-500">
+            <span>
+              {games === undefined || syncing
+                ? 'Fetching your games…'
+                : filter
+                  ? `No games from ${filter.username} yet.`
+                  : accounts.length > 0
+                    ? 'No games found yet. Play one, then come back here.'
+                    : 'No games yet.'}
+            </span>
+            {games !== undefined && !syncing && !adding && (
+              <button className="btn-ghost" onClick={() => openAdd('empty', otherPlatform(accounts))}>
+                {accounts.length > 0 ? 'Add another account' : 'Add your account'}
+              </button>
+            )}
           </div>
         )}
-        {days.length > 0 && (
+        {days.length > 0 && !filter && (
           <div className="text-right">
             <Link to="/games" className="text-sm text-accent hover:underline">
               All games →
@@ -158,6 +204,26 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
         </div>
         {pgnOpen && <PgnForm autoFocus />}
       </section>
+    </div>
+  )
+}
+
+/** "Added magnus · 16 new games. Show them" after adding an account: its games may be older than the newest ten. */
+function AddedLine({ account, newGames, onShow, onClose }: { account: Account; newGames: number; onShow: () => void; onClose: () => void }) {
+  return (
+    <div className="flex items-center gap-2 text-sm text-stone-500">
+      <span>
+        Added <span className="font-medium text-stone-800 dark:text-stone-200">{account.username}</span>
+        {newGames > 0 ? ` · ${newGames} new ${newGames === 1 ? 'game' : 'games'}. ` : ' · no new games found.'}
+        {newGames > 0 && (
+          <button type="button" className="text-accent underline" onClick={onShow}>
+            Show them
+          </button>
+        )}
+      </span>
+      <button type="button" className="rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Dismiss" onClick={onClose}>
+        <X size={14} aria-hidden />
+      </button>
     </div>
   )
 }
