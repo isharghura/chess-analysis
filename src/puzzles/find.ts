@@ -107,8 +107,10 @@ export async function findRecentPuzzles() {
  */
 export function useAutoPuzzles() {
   useEffect(() => {
+    // "Refresh all" runs several imports in a row: wait for the last one.
+    const busy = (s: ReturnType<typeof useImport.getState>) => !!s.running || !!s.queue
     const unsubImport = useImport.subscribe((s, prev) => {
-      if (prev.running && !s.running && !s.error && !prev.running.friend) findRecentPuzzles()
+      if (busy(prev) && !busy(s) && !prev.running?.friend && (!s.error || (s.lastSync?.newGames ?? 0) > 0)) findRecentPuzzles()
     })
     const unsubBatch = useBatch.subscribe((s, prev) => {
       if (prev.total > 0 && s.total === 0 && !usePuzzleFinder.getState().running) findRecentPuzzles()
