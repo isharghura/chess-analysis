@@ -6,10 +6,13 @@ import { applyDeeperEval, parseGame, reviewGame, type ReviewProgress } from '../
 import { useVariationReview } from '../analysis/variationReview'
 import { whiteWin } from '../analysis/winChance'
 import { loadBook } from '../openings/book'
-import type { MoveClass, MoveReview } from '../analysis/types'
+import type { MoveReview } from '../analysis/types'
+import { AUTOPLAY_MS, DRILL_CLASSES, RETRY_STOP_CLASSES, isStop, retryVerdict, withoutAnswer } from '../analysis/guided'
+import { formatGameRating, gameRating } from '../analysis/accuracy'
+import { GuidedPanel, type GuideView } from '../components/GuidedPanel'
 import { Board, type Promotion } from '../components/board/Board'
 import { ClassIcon } from '../components/ClassIcon'
-import { CLASS_META, classBadgeSvg } from '../components/classMeta'
+import { classBadgeSvg } from '../components/classMeta'
 import { EngineLines } from '../components/EngineLines'
 import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
@@ -18,7 +21,7 @@ import { MoveList } from '../components/MoveList'
 import { MoveStrip } from '../components/MoveStrip'
 import { ReviewSummary } from '../components/ReviewSummary'
 import { LoadingQuip } from '../components/LoadingQuip'
-import { CoachCard, SHOW_BETTER } from '../components/CoachCard'
+import { CoachCard, SHOW_BETTER, VERDICT } from '../components/CoachCard'
 import { NavButton } from '../components/NavButton'
 import { CoachPanel } from '../components/CoachPanel'
 import { boardContext, useBoardCoach, type CoachBoard } from '../coach/useBoardCoach'
@@ -29,7 +32,7 @@ import { useLiveAnalysis } from '../engine/manager'
 import { getFullPool, getPool, releaseFullPool } from '../engine/pool'
 import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
-import { colorName, legalDests, moveToUci, parseUci } from '../lib/chess'
+import { colorName, legalDests, moveToUci, parseUci, uciLineToSan } from '../lib/chess'
 import { formatEval, pct } from '../lib/format'
 import { useSwipe } from '../lib/swipe'
 import { useWakeLock } from '../lib/wakeLock'
@@ -60,7 +63,6 @@ interface Variation {
 
 const NO_REVIEWS: MoveReview[] = []
 const PROGRESS_MS = 250
-const RETRY_CLASSES = new Set<MoveClass>(['mistake', 'miss', 'blunder'])
 
 export default function ReviewPage() {
   const { id } = useParams()
@@ -138,12 +140,18 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const [liveOn, setLiveOn] = useState(true)
   const [humanPick, setHumanPick] = useState<{ fen: string; uci: string } | null>(null)
   const [tab, setTab] = useState<'review' | 'moves' | 'coach'>('review')
-  const [retry, setRetry] = useState<{ queue: number[]; idx: number; state: 'ask' | 'wrong' | 'right' | 'shown' } | null>(null)
+  /** The guided review: playing the game, or stopped at one of your moves (`stop`), or finished. */
+  const [walk, setWalk] = useState<{ playing: boolean; stop: number | null; done: boolean } | null>(null)
+  /** "Retry your mistakes": the plies to retry, and which one is up. */
+  const [drill, setDrill] = useState<{ queue: number[]; idx: number } | null>(null)
+  /** Retrying the move at `ply` (1-based) from the position before it; `shown` once the best line is on the board. */
+  const [retry, setRetry] = useState<{ ply: number; shown: boolean } | null>(null)
   const abort = useRef<AbortController | null>(null)
 
   const reviews: MoveReview[] | undefined = savedAnalysis?.moves
   const positions: PositionEval[] = savedAnalysis?.positions ?? partial
   const reviewing = progress !== null && !savedAnalysis
+  const myColor = game.userColor ? (game.userColor === 'white' ? 'w' : 'b') : null
   // A review runs for a minute or more; don't let the phone dim and sleep through it.
   useWakeLock(reviewing)
 
@@ -221,15 +229,19 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const chess = useMemo(() => new Chess(fen), [fen])
   const turnColor = chess.turn() === 'w' ? 'white' : 'black'
 
-  const retryTarget = retry ? reviews?.[retry.queue[retry.idx] - 1] : undefined
-  const live = useLiveAnalysis(fen, liveOn && !reviewing && retry === null)
+  const retryTarget = retry ? reviews?.[retry.ply - 1] : undefined
+  // Off while retrying (its lines would give the answer away) and while the guided review plays.
+  const live = useLiveAnalysis(fen, liveOn && !reviewing && retry === null && !walk?.playing)
 
-  // Moves tried in a side line get rated like the game's own.
-  const varReviews = useVariationReview(
+  // Moves tried in a side line get rated like the game's own, a retry's tries included.
+  const { reviews: varReviews, after: varAfter } = useVariationReview(
     parsed,
-    retry ? null : savedAnalysis,
+    savedAnalysis,
     variation ? { basePly: variation.basePly, ucis: variation.moves.map((m) => m.uci) } : null,
   )
+  // The move tried in a retry, and how it was graded once the engine has looked at it.
+  const tried = retry && !retry.shown && variation && variation.basePly === retry.ply - 1 ? variation.moves[0] : null
+  const triedReview = tried ? varReviews[0] : undefined
   const review = mainReview ?? (variation && variation.idx > 0 ? varReviews[variation.idx - 1] : undefined)
   // The move that led to the current position, in the game or in the side line.
   const shownMove = mainMove ?? varMove
@@ -261,8 +273,13 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
       setVariation(null)
       setPly(target)
       if (sound && target > 0 && target !== ply) playSound(soundForSan(parsed.moves[target - 1].san))
+      // Moving through the game yourself pauses the guided review; landing on a stop shows it.
+      if (walk) {
+        setRetry(null)
+        setWalk({ playing: false, stop: reviews && isStop(reviews, target, myColor) ? target : null, done: false })
+      }
     },
-    [n, ply, parsed.moves],
+    [n, ply, parsed.moves, walk, reviews, myColor],
   )
 
   const step = useCallback(
@@ -273,11 +290,12 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         if (idx > variation.moves.length) return
         setVariation({ ...variation, idx })
         if (dir === 1) playSound(soundForSan(variation.moves[idx - 1].san))
+        if (walk?.playing) setWalk({ ...walk, playing: false })
         return
       }
       goto(ply + dir)
     },
-    [variation, ply, goto],
+    [variation, ply, goto, walk],
   )
 
   /** Play an engine line from the current position as a variation. */
@@ -333,25 +351,14 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     }
     const uci = moveToUci(mv)
 
+    // A retry: the piece stays where it was put, and the move is graded like any side line.
     if (retry && retryTarget) {
-      const pos = positions[retryTarget.ply - 1]
-      const best = pos?.lines[0]
-      const second = pos?.lines[1]
-      const ok =
-        uci === retryTarget.bestUci ||
-        (second && second.move === uci && Math.abs((second.cp ?? 0) - (best?.cp ?? 0)) <= 30 && second.mate === best?.mate)
-      if (ok) {
-        playSound('correct')
-        setVariation({ basePly: retryTarget.ply - 1, moves: [{ uci, san: mv.san, fen: c.fen(), from, to }], idx: 1 })
-        setRetry({ ...retry, state: 'right' })
-      } else {
-        playSound('error')
-        setRetry({ ...retry, state: 'wrong' })
-        setVariation(null)
-        setPly(retryTarget.ply - 1)
-      }
+      playSound(soundForSan(mv.san))
+      setVariation({ basePly: retryTarget.ply - 1, moves: [{ uci, san: mv.san, fen: c.fen(), from, to }], idx: 1 })
+      setRetry({ ply: retry.ply, shown: false })
       return
     }
+    if (walk?.playing) setWalk({ ...walk, playing: false })
 
     // Following the game move just advances the mainline.
     if (!variation && ply < n && moveToUci(parsed.moves[ply]) === uci) {
@@ -398,33 +405,102 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   const coachPrompt = () => (coachBoard.current ? gamePrompt(coachBoard.current) : '')
   const where = variation ? 'in this side line' : ply === 0 ? 'at the start' : `after ${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'} ${parsed.moves[ply - 1].san}`
 
-  // ---- Retry mistakes ----
-  const myColor = game.userColor ? (game.userColor === 'white' ? 'w' : 'b') : null
+  // ---- Guided review and retries ----
   const retryQueue = useMemo(
     () =>
       (reviews ?? [])
-        .filter((r) => RETRY_CLASSES.has(r.cls) && (myColor ? r.color === myColor : true) && r.bestUci)
+        .filter((r) => DRILL_CLASSES.has(r.cls) && (myColor ? r.color === myColor : true) && r.bestUci)
         .map((r) => r.ply),
     [reviews, myColor],
   )
-  const startRetry = () => {
-    if (retryQueue.length === 0) return
-    setRetry({ queue: retryQueue, idx: 0, state: 'ask' })
-    setVariation(null)
-    setPly(retryQueue[0] - 1)
-    setOrientation(colorName(reviews![retryQueue[0] - 1].color))
-  }
-  const nextRetry = () => {
-    if (!retry) return
-    const idx = retry.idx + 1
-    if (idx >= retry.queue.length) {
-      setRetry(null)
+
+  // Play the game a move at a time, pausing on each of your notable moves.
+  useEffect(() => {
+    if (!walk?.playing || !reviews) return
+    const t = setTimeout(() => {
+      const next = ply + 1
+      if (next > n) return setWalk({ playing: false, stop: null, done: true })
       setVariation(null)
-      return
-    }
-    setRetry({ ...retry, idx, state: 'ask' })
+      setPly(next)
+      playSound(soundForSan(parsed.moves[next - 1].san))
+      if (isStop(reviews, next, myColor)) setWalk({ playing: false, stop: next, done: false })
+    }, AUTOPLAY_MS)
+    return () => clearTimeout(t)
+  }, [walk, ply, n, reviews, parsed.moves, myColor])
+
+  const startWalk = () => {
+    track('guided_review_started')
+    setDrill(null)
+    setRetry(null)
     setVariation(null)
-    setPly(retry.queue[idx] - 1)
+    setPly(0)
+    if (game.userColor) setOrientation(game.userColor)
+    setWalk({ playing: true, stop: null, done: false })
+  }
+  const exitGuide = () => {
+    setWalk(null)
+    setDrill(null)
+    setRetry(null)
+    setVariation(null)
+  }
+  /** Retry the move at `p` from the position before it. */
+  const retryAt = (p: number) => {
+    setVariation(null)
+    setPly(p - 1)
+    setRetry({ ply: p, shown: false })
+  }
+  const startDrill = () => {
+    if (retryQueue.length === 0) return
+    track('retry_mistakes_started')
+    setWalk(null)
+    setDrill({ queue: retryQueue, idx: 0 })
+    setOrientation(colorName(reviews![retryQueue[0] - 1].color))
+    retryAt(retryQueue[0])
+  }
+  /** Put a line on the board from the position before move `p`, showing its first move. */
+  const showLineFrom = (basePly: number, ucis: string[]) => {
+    const c = new Chess(parsed.fens[basePly])
+    const moves: VarMove[] = []
+    for (const u of ucis.slice(0, 10)) {
+      try {
+        const mv = c.move(parseUci(u))
+        moves.push({ uci: u, san: mv.san, fen: c.fen(), from: mv.from, to: mv.to })
+      } catch {
+        break
+      }
+    }
+    if (!moves.length) return
+    setPly(basePly)
+    setVariation({ basePly, moves, idx: 1 })
+    playSound(soundForSan(moves[0].san))
+  }
+  const showBest = () => {
+    const p = retry?.ply ?? walk?.stop
+    const target = p ? reviews?.[p - 1] : undefined
+    if (!p || !target?.bestUci) return
+    track('retry_best_shown')
+    setRetry({ ply: p, shown: true })
+    showLineFrom(p - 1, target.bestPv?.length ? target.bestPv : [target.bestUci])
+  }
+  /** A great or brilliant move: the engine's line after it. */
+  const showWhy = () => {
+    const p = walk?.stop
+    if (!p) return
+    const pv = positions[p]?.lines[0]?.pv ?? []
+    showLineFrom(p - 1, [moveToUci(parsed.moves[p - 1]), ...pv])
+  }
+  const continueGuide = () => {
+    if (drill) {
+      const idx = drill.idx + 1
+      if (idx >= drill.queue.length) return exitGuide()
+      setDrill({ ...drill, idx })
+      return retryAt(drill.queue[idx])
+    }
+    const from = retry?.ply ?? walk?.stop ?? ply
+    setRetry(null)
+    setVariation(null)
+    setPly(from)
+    setWalk({ playing: true, stop: null, done: false })
   }
 
   // ---- Board decorations ----
@@ -445,18 +521,28 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     const h = parseUci(hoverHuman)
     shapes.push({ orig: h.from as Key, dest: h.to as Key, brush: 'human' })
   }
-  if (review && shownMove && !retry) {
+  // At a stop you could retry, and while retrying, the better-move arrow would give the answer
+  // away: it waits for "Best move".
+  const atRetryStop = !!walk && !walk.playing && walk.stop === ply && !variation && !retry && !!reviews && RETRY_STOP_CLASSES.has(reviews[ply - 1].cls)
+  const spoilers = (!retry || retry.shown) && !atRetryStop
+  if (review && shownMove) {
     shapes.push({ orig: shownMove.to as Key, customSvg: { html: classBadgeSvg(review.cls), center: 'orig' } })
     highlights.set(shownMove.from, `cls-${review.cls}`)
     highlights.set(shownMove.to, `cls-${review.cls}`)
-    if (SHOW_BETTER.has(review.cls) && review.bestUci && review.bestUci !== review.uci && settings.showBestArrow) {
+    if (spoilers && SHOW_BETTER.has(review.cls) && review.bestUci && review.bestUci !== review.uci && settings.showBestArrow) {
       const b = parseUci(review.bestUci)
       shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'good' })
     }
   }
-  if (retry?.state === 'shown' && retryTarget?.bestUci) {
-    const b = parseUci(retryTarget.bestUci)
-    shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'good' })
+  // A try that falls short: the reply that punishes it.
+  const triedVerdict = triedReview ? retryVerdict(triedReview.cls) : null
+  useEffect(() => {
+    if (triedVerdict === 'solved') playSound('correct')
+  }, [triedVerdict])
+  const replyUci = triedVerdict && triedVerdict !== 'solved' ? varAfter[0]?.lines[0]?.pv[0] : undefined
+  if (replyUci) {
+    const r = parseUci(replyUci)
+    shapes.push({ orig: r.from as Key, dest: r.to as Key, brush: 'coach-red' })
   }
   const arrowSource = live.lines.length ? live.lines : (storedEval?.lines ?? [])
   // The coach's drawings replace the engine arrow while they are up.
@@ -466,7 +552,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     shapes.push({ orig: b.from as Key, dest: b.to as Key, brush: 'best' })
   }
 
-  const canMove = retry ? retry.state === 'ask' || retry.state === 'wrong' : true
+  // A retry takes one move at a time: "Try again" clears it for the next.
+  const canMove = retry ? !retry.shown && !tried : true
   // Every legal move in the position: worth keeping while the page re-renders around it.
   const dests = useMemo(() => (canMove && !chess.isGameOver() ? legalDests(chess) : undefined), [chess, canMove])
 
@@ -480,24 +567,63 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
     return last
   }
 
-  const retryPanel =
-    retry && retryTarget ? (
-      <RetryPanel
-        target={retryTarget}
-        state={retry.state}
-        index={retry.idx}
-        total={retry.queue.length}
-        onShow={() => setRetry({ ...retry, state: 'shown' })}
-        onNext={nextRetry}
-        onExit={() => {
-          setRetry(null)
-          setVariation(null)
-        }}
-      />
-    ) : null
+  // ---- Guided review panel ----
+  const summary = savedAnalysis?.summary
+  let guideView: GuideView | null = null
+  if (retry && retryTarget) {
+    if (retry.shown) guideView = { kind: 'shown', target: retryTarget }
+    else if (!tried) guideView = { kind: 'ask', target: retryTarget }
+    else if (!triedReview || !triedVerdict) guideView = { kind: 'grading', san: tried.san }
+    else {
+      const before = positions[retryTarget.ply - 1]?.lines[0]
+      const after = varAfter[0]?.lines[0]
+      guideView = {
+        kind: 'graded',
+        target: retryTarget,
+        tried: triedReview,
+        verdict: triedVerdict,
+        // The plain "d3 is an inaccuracy." only repeats the headline.
+        reason: ((r) => (r === `${triedReview.san} is ${VERDICT[triedReview.cls]}.` ? '' : r))(withoutAnswer(triedReview.coach, triedReview.bestSan)),
+        reply: replyUci ? uciLineToSan(triedReview.fenAfter, [replyUci])[0] : undefined,
+        evals: before && after ? [formatEval(before), formatEval(after)] : undefined,
+      }
+    }
+  } else if (walk) {
+    const atStop = walk.stop !== null ? reviews?.[walk.stop - 1] : undefined
+    if (walk.playing) guideView = { kind: 'playing', review: mainReview }
+    else if (atStop) {
+      const hide = RETRY_STOP_CLASSES.has(atStop.cls)
+      guideView = { kind: 'stop', review: hide ? { ...atStop, coach: withoutAnswer(atStop.coach, atStop.bestSan) } : atStop, showingWhy: !!variation }
+    }
+    else if (walk.done && ply === n) {
+      const side = (c: 'w' | 'b') => {
+        const p = c === 'w' ? game.white : game.black
+        return { name: p.name, you: game.userColor === colorName(c), accuracy: summary?.accuracy[colorName(c)] ?? null, rating: p.rating }
+      }
+      guideView = { kind: 'done', players: [side('w'), side('b')] }
+    } else guideView = { kind: 'paused', review }
+  }
+  const guidePanel = guideView ? (
+    <GuidedPanel
+      view={guideView}
+      title={drill ? `Retry ${drill.idx + 1} / ${drill.queue.length}` : retry ? 'Retry' : 'Game review'}
+      continueLabel={drill ? (drill.idx + 1 >= drill.queue.length ? 'Finish' : 'Next') : undefined}
+      onPlay={continueGuide}
+      onPause={() => walk && setWalk({ ...walk, playing: false })}
+      onRetry={() => walk?.stop && retryAt(walk.stop)}
+      onBest={showBest}
+      onShowWhy={showWhy}
+      onTryAgain={() => retry && retryAt(retry.ply)}
+      onContinue={continueGuide}
+      onSummary={() => {
+        exitGuide()
+        setPly(0)
+      }}
+      onExit={exitGuide}
+    />
+  ) : null
 
   const whiteWins = useMemo(() => positions.map(whiteWin), [positions])
-  const summary = savedAnalysis?.summary
   const topPlayer = orientation === 'white' ? 'b' : 'w'
   const bottomPlayer = orientation === 'white' ? 'w' : 'b'
 
@@ -557,8 +683,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
           )}
         </div>
         {/* On a phone the panel is below the fold: keep the verdict on the move, or the retry prompt, next to the board. */}
-        {retryPanel ? (
-          <div className="mt-3 lg:hidden">{retryPanel}</div>
+        {guidePanel ? (
+          <div className="mt-3 lg:hidden">{guidePanel}</div>
         ) : (
           review && (
             <div className="mt-3 lg:hidden">
@@ -624,8 +750,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             <EvalGraph whiteWin={whiteWins} moves={reviews ?? NO_REVIEWS} ply={variation ? variation.basePly : ply} onSelect={goto} />
           )}
 
-          {retryPanel ? (
-            <div className="hidden lg:block">{retryPanel}</div>
+          {guidePanel ? (
+            <div className="hidden lg:block">{guidePanel}</div>
           ) : (
             <>
               {review && (
@@ -639,7 +765,8 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                   summary={summary}
                   moves={savedAnalysis?.moves ?? []}
                   onKeyMoment={goto}
-                  onRetry={startRetry}
+                  onStart={startWalk}
+                  onRetry={startDrill}
                   retryCount={retryQueue.length}
                 />
               )}
@@ -649,7 +776,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                     Summary
                   </button>
                   {retryQueue.length > 0 && (
-                    <button className="btn-ghost flex-1" onClick={startRetry}>
+                    <button className="btn-ghost flex-1" onClick={startDrill}>
                       Retry mistakes ({retryQueue.length})
                     </button>
                   )}
@@ -676,8 +803,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
                     {varReviews[i] ? (
                       <ClassIcon cls={varReviews[i]!.cls} size={14} />
                     ) : (
-                      savedAnalysis &&
-                      !retry && <span className="h-3.5 w-3.5 animate-pulse rounded-full bg-black/10 dark:bg-white/15" title="Rating this move…" />
+                      savedAnalysis && <span className="h-3.5 w-3.5 animate-pulse rounded-full bg-black/10 dark:bg-white/15" title="Rating this move…" />
                     )}
                     {m.san}
                   </button>
@@ -767,6 +893,8 @@ function formatClock(s: number) {
 function PlayerBar(props: { game: GameRecord; color: 'w' | 'b'; clock: number | null; accuracy?: number | null }) {
   const p = props.color === 'w' ? props.game.white : props.game.black
   const isUser = props.game.userColor === colorName(props.color)
+  // Only with a listed rating: without one it's a range too wide for this bar (the summary has it).
+  const rating = props.accuracy != null && p.rating ? gameRating(props.accuracy, p.rating) : null
   return (
     <div className="flex items-center justify-between gap-2 px-1 text-sm">
       <div className="flex min-w-0 items-center gap-2">
@@ -774,6 +902,11 @@ function PlayerBar(props: { game: GameRecord; color: 'w' | 'b'; clock: number | 
         <span className={`truncate font-semibold ${isUser ? 'text-accent' : ''}`}>{p.name}</span>
         {p.rating && <span className="text-stone-500">({p.rating})</span>}
         {props.accuracy != null && <span className="chip bg-black/5 dark:bg-white/10">{pct(props.accuracy)}%</span>}
+        {rating && (
+          <span className="chip hidden bg-black/5 sm:inline-flex dark:bg-white/10" title="Game rating: the rating this game was played like">
+            plays {formatGameRating(rating)}
+          </span>
+        )}
       </div>
       {props.clock !== null && (
         <span className="rounded bg-black/5 px-2 py-0.5 font-mono text-sm tabular-nums dark:bg-white/10">{formatClock(props.clock)}</span>
@@ -839,53 +972,6 @@ function ShareButton(props: { game: GameRecord; analysis: AnalysisRecord | null;
           </p>
         </div>
       )}
-    </div>
-  )
-}
-
-function RetryPanel(props: {
-  target: MoveReview
-  state: 'ask' | 'wrong' | 'right' | 'shown'
-  index: number
-  total: number
-  onShow: () => void
-  onNext: () => void
-  onExit: () => void
-}) {
-  const { target, state } = props
-  return (
-    <div className="space-y-3 rounded-lg bg-black/5 p-4 dark:bg-white/5">
-      <div className="flex items-center justify-between text-xs text-stone-500">
-        <span>
-          Retry {props.index + 1} / {props.total}
-        </span>
-        <button className="underline" onClick={props.onExit}>
-          Exit
-        </button>
-      </div>
-      {state === 'ask' && (
-        <div className="text-sm">
-          You played <b>{target.san}</b> here ({CLASS_META[target.cls].label.toLowerCase()}). Find a better move for{' '}
-          {colorName(target.color)}.
-        </div>
-      )}
-      {state === 'wrong' && <div className="text-sm font-semibold text-[#ca3431]">Not quite. Try again.</div>}
-      {state === 'right' && <div className="text-sm font-semibold text-[#81b64c]">Correct! {target.bestSan} was the move.</div>}
-      {state === 'shown' && (
-        <div className="text-sm">
-          The best move was <b>{target.bestSan}</b>.
-        </div>
-      )}
-      <div className="flex gap-2">
-        {(state === 'ask' || state === 'wrong') && (
-          <button className="btn-ghost flex-1" onClick={props.onShow}>
-            Show answer
-          </button>
-        )}
-        <button className="btn-primary flex-1" onClick={props.onNext}>
-          {props.index + 1 >= props.total ? 'Finish' : 'Next'}
-        </button>
-      </div>
     </div>
   )
 }

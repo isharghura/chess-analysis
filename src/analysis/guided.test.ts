@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { isStop, nextStop, retryVerdict, withoutAnswer } from './guided'
+import type { MoveClass, MoveReview } from './types'
+
+const moves = (classes: MoveClass[]): MoveReview[] =>
+  classes.map((cls, i) => ({ ply: i + 1, cls, color: i % 2 === 0 ? 'w' : 'b' }) as MoveReview)
+
+describe('guided review stops', () => {
+  //                     1       2        3            4          5         6       7
+  const game = moves(['book', 'blunder', 'best', 'inaccuracy', 'great', 'mistake', 'good'])
+
+  it('stops only on your own notable moves', () => {
+    expect(nextStop(game, 0, 'w')).toBe(5) // black's blunder (2) and inaccuracy (4) don't stop
+    expect(nextStop(game, 5, 'w')).toBeNull()
+    expect(nextStop(game, 0, 'b')).toBe(2)
+    expect(nextStop(game, 2, 'b')).toBe(4)
+    expect(nextStop(game, 4, 'b')).toBe(6)
+  })
+
+  it('stops on both sides when the user is unknown', () => {
+    expect(nextStop(game, 0, null)).toBe(2)
+    expect(nextStop(game, 2, null)).toBe(4)
+    expect(nextStop(game, 4, null)).toBe(5)
+  })
+
+  it('says whether the move at a ply is a stop', () => {
+    expect(isStop(game, 5, 'w')).toBe(true)
+    expect(isStop(game, 3, 'w')).toBe(false)
+    expect(isStop(game, 0, 'w')).toBe(false)
+    expect(isStop(game, 99, 'w')).toBe(false)
+  })
+})
+
+describe('retry verdicts', () => {
+  it('counts excellent or better as solved and good as close', () => {
+    expect(retryVerdict('best')).toBe('solved')
+    expect(retryVerdict('excellent')).toBe('solved')
+    expect(retryVerdict('great')).toBe('solved')
+    expect(retryVerdict('good')).toBe('close')
+    expect(retryVerdict('inaccuracy')).toBe('wrong')
+    expect(retryVerdict('blunder')).toBe('wrong')
+  })
+
+  it('keeps the answer out of the reason', () => {
+    expect(withoutAnswer('Bxf7 hangs your bishop on f7. Best was Nf3.', 'Nf3')).toBe('Bxf7 hangs your bishop on f7.')
+    expect(withoutAnswer('h3 misses a fork with Nd5.', 'Nd5')).toBe('h3 misses a fork.')
+    expect(withoutAnswer('h3 misses a chance to win material with Nd5.', 'Nd5')).toBe('h3 misses a chance to win material.')
+    expect(withoutAnswer('Qd2 is a good move.', undefined)).toBe('Qd2 is a good move.')
+  })
+})

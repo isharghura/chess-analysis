@@ -17,6 +17,7 @@ export function ReviewSummary(props: {
   summary: Summary
   moves: MoveReview[]
   onKeyMoment: (ply: number) => void
+  onStart: () => void
   onRetry: () => void
   retryCount: number
 }) {
@@ -123,7 +124,7 @@ export function ReviewSummary(props: {
       )}
 
       <div className="space-y-2">
-        <button className="btn-primary w-full py-3 text-base font-bold shadow-[0_4px_0_#5d8a34]" onClick={() => props.onKeyMoment(1)}>
+        <button className="btn-primary w-full py-3 text-base font-bold shadow-[0_4px_0_#5d8a34]" onClick={props.onStart}>
           Start review
         </button>
         {props.retryCount > 0 && (
