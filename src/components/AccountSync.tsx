@@ -130,28 +130,56 @@ export function SyncStatus() {
   )
 }
 
-/** Your accounts as chips, then "+ Add account". Sits in the Home header so adding one is easy to find. */
-export function AccountChips({ adding, onAdd }: { adding: boolean; onAdd: () => void }) {
+/**
+ * Your accounts as chips, then "+ Add account". Tapping a chip shows only that account's games; tapping it again shows all.
+ * One line that scrolls sideways on phones, so the games below start high on the screen.
+ */
+export function AccountChips({
+  adding,
+  onAdd,
+  filter,
+  onFilter,
+}: {
+  adding: boolean
+  onAdd: () => void
+  /** The account whose games are shown, or null for all of them. */
+  filter: Account | null
+  onFilter: (a: Account | null) => void
+}) {
   const accounts = useSettings((s) => s.accounts)
+  const on = (a: Account) => !!filter && accountKey(filter) === accountKey(a)
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
       {accounts.map((a) => (
-        <span key={accountKey(a)} className="chip bg-black/5 font-normal text-stone-500 dark:bg-white/5">
-          <span className="font-medium text-stone-800 dark:text-stone-200">{a.username}</span> · {site(a)}
-        </span>
+        <button
+          type="button"
+          key={accountKey(a)}
+          aria-pressed={on(a)}
+          title={on(a) ? 'Show all your games' : `Show only ${a.username}'s games`}
+          onClick={() => onFilter(on(a) ? null : a)}
+          className={`chip shrink-0 whitespace-nowrap font-normal transition-colors ${
+            on(a)
+              ? 'bg-accent text-accent-ink'
+              : 'bg-black/5 text-stone-500 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10'
+          }`}
+        >
+          <span className={`font-medium ${on(a) ? '' : 'text-stone-800 dark:text-stone-200'}`}>{a.username}</span> · {site(a)}
+          {on(a) && <X size={11} strokeWidth={2.5} className="ml-1 inline -translate-y-px" aria-hidden />}
+        </button>
       ))}
       <button
         type="button"
         aria-expanded={adding}
+        aria-label="Add account"
         onClick={onAdd}
-        className={`chip inline-flex items-center gap-1 ring-1 ring-inset transition-colors ${
+        className={`chip inline-flex shrink-0 items-center gap-1 whitespace-nowrap ring-1 ring-inset transition-colors ${
           adding
             ? 'bg-accent text-accent-ink ring-transparent'
             : 'text-stone-600 ring-black/15 hover:bg-black/5 dark:text-stone-300 dark:ring-white/15 dark:hover:bg-white/5'
         }`}
       >
         <Plus size={12} strokeWidth={2.5} aria-hidden />
-        Add account
+        Add<span className="hidden sm:inline"> account</span>
       </button>
     </div>
   )

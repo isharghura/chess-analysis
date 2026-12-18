@@ -17,7 +17,8 @@ export function AccountForm({
 }: {
   initialPlatform?: Account['platform'] | null
   autoFocus?: boolean
-  onDone?: () => void
+  /** Called once the account is saved, with the number of new games it brought. */
+  onDone?: (account: Account, newGames: number) => void
   onCancel?: () => void
 }) {
   const imp = useImport()
@@ -44,10 +45,11 @@ export function AccountForm({
     e.preventDefault()
     if (!username.trim()) return
     // Stay here: once the account is saved, Home shows its newest games.
-    const n = await imp.start({ platform, username: username.trim() })
+    const account = { platform, username: username.trim() }
+    const n = await imp.start(account)
     if (n !== null) {
       setUsername('')
-      onDone?.()
+      onDone?.(account, n)
     }
   }
 

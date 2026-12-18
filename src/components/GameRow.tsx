@@ -19,6 +19,7 @@ export function GameRow({
   reviewing,
   summary,
   fresh,
+  onOpen,
 }: {
   game: GameRecord
   analysed?: boolean
@@ -27,6 +28,8 @@ export function GameRow({
   summary?: ReviewSummary
   /** Not opened yet: marked with a dot. */
   fresh?: boolean
+  /** Called when the row is opened (for analytics). */
+  onOpen?: () => void
 }) {
   const side = game.userColor
   // Our own accuracy once reviewed (what the review shows), else the site's.
@@ -36,6 +39,7 @@ export function GameRow({
   return (
     <Link
       to={`/review/${encodeURIComponent(game.id)}`}
+      onClick={onOpen}
       className="grid grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-2.5 hover:bg-black/[0.03] dark:hover:bg-white/[0.03] sm:grid-cols-[auto_1fr_1fr_auto]"
     >
       <span
