@@ -24,6 +24,9 @@ const VERDICT: Record<MoveClass, string> = {
 export function CoachCard({ review }: { review: MoveReview }) {
   const meta = CLASS_META[review.cls]
   const quip = moveQuip(review.cls, `${review.ply}${review.san}${review.fenBefore}`)
+  // Plain notes ("Nf3 is a book move.") only repeat the headline; reviews saved before
+  // book notes named the opening still have them.
+  const restates = [`${review.san} is ${VERDICT[review.cls]}.`, `${review.san} is the best move.`, `${review.san} is a good move.`].includes(review.coach)
   return (
     <div className="flex gap-3 rounded-lg p-3" style={{ background: `${meta.color}22` }}>
       <ClassIcon cls={review.cls} size={28} />
@@ -31,7 +34,7 @@ export function CoachCard({ review }: { review: MoveReview }) {
         <div className="font-semibold" style={{ color: meta.color }}>
           {review.san} is {VERDICT[review.cls]}
         </div>
-        <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>
+        {!restates && <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>}
         {quip && <div className="mt-1 text-xs italic text-stone-500">{quip}</div>}
       </div>
     </div>
