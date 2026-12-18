@@ -50,7 +50,7 @@ export function ReviewSummary(props: {
         {rows.map((c) => {
           const w = summary.counts.white[c] ?? 0
           const b = summary.counts.black[c] ?? 0
-          const color = CLASS_META[c].color
+          const color = CLASS_META[c].ink
           return (
             <div key={c} className={`${COLS} py-[3px] text-sm`}>
               <span className="pl-1 font-medium">{CLASS_META[c].label}</span>

@@ -137,7 +137,7 @@ function LastMoveNote({ last, probs, who }: { last: NonNullable<HumanMovesProps[
   return (
     <div className="rounded-md bg-[#9b6fd6]/10 px-2 py-1.5 text-xs leading-relaxed">
       <b>{pct(played)}</b> of {who} would play <b>{last.san}</b>
-      {cls && <span style={{ color: cls.color }}> ({cls.label.toLowerCase()})</span>} there.
+      {cls && <span style={{ color: cls.ink }}> ({cls.label.toLowerCase()})</span>} there.
       {best && (
         <>
           {' '}
