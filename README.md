@@ -53,7 +53,7 @@ Stockfish runs in your browser via WebAssembly. Your data stays in your browser 
   - Spaced-repetition review queue and a local puzzle rating.
 - **Look and feel**:
   - lichess-style board (Chessground) with 9 board themes and 12 piece sets.
-  - Light and dark UI, keyboard navigation (← → ↑ ↓, `f` to flip, space to play the best move).
+  - Board and game sounds (wooden pieces, marimba for game events). Light and dark UI, keyboard navigation (← → ↑ ↓, `f` to flip, space to play the best move).
 - **Compare with a friend**:
   - Import a friend's chess.com or lichess games; they're kept apart from yours.
   - Compare side by side: ratings on one chart, results, accuracy and error rates, game length, time per move, how games end.
@@ -213,4 +213,4 @@ The live site (https://eloholic.pages.dev) is deployed this way: the headers are
 
 ## License
 
-AGPL-3.0-or-later. See [CREDITS.md](CREDITS.md) for third-party code, data and piece sets.
+AGPL-3.0-or-later. See [CREDITS.md](CREDITS.md) for third-party code, data and piece sets, and where the sounds come from.

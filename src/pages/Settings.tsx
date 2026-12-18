@@ -4,6 +4,7 @@ import { canUseThreads, ENGINE_INFO } from '../engine/engine'
 import type { EngineFlavor } from '../engine/types'
 import { clearAll, db, deleteOwnerData, exportData, importData } from '../db/db'
 import { useImport } from '../import/importStore'
+import { playSound } from '../theme/sound'
 import { ownerKey } from '../import/owner'
 import { BOARD_THEMES, PIECE_SETS, boardSvg } from '../theme/boards'
 import { DEFAULT_SETTINGS, accountKey, useSettings, type Account } from '../settings'
@@ -220,6 +221,26 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
+        </Row>
+      </Section>
+
+      <Section title="Sound">
+        <Row label="Move and game sounds">
+          <input type="checkbox" checked={s.sound} onChange={(e) => s.set({ sound: e.target.checked })} />
+        </Row>
+        <Row label="Volume">
+          <input
+            type="range"
+            min={0.05}
+            max={1}
+            step={0.05}
+            disabled={!s.sound}
+            value={s.volume}
+            onChange={(e) => s.set({ volume: Number(e.target.value) })}
+            onPointerUp={() => playSound('capture')}
+            onKeyUp={() => playSound('capture')}
+            className="accent-[var(--accent)] disabled:opacity-40"
+          />
         </Row>
       </Section>
 

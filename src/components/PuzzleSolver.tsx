@@ -9,6 +9,7 @@ import { useLiveAnalysis } from '../engine/manager'
 import { legalDests, moveToUci, parseUci } from '../lib/chess'
 import { isCorrect } from '../puzzles/generate'
 import { useSettings } from '../settings'
+import { playSound, soundForSan } from '../theme/sound'
 import { Board, type Promotion } from './board/Board'
 import { EngineLines } from './EngineLines'
 import { EvalBar } from './EvalBar'
@@ -82,6 +83,12 @@ export function PuzzleSolver(props: {
       setFen(puzzle.fen)
       setLastMove([m.from, m.to])
       setStatus('play')
+      const c = new Chess(puzzle.prevFen)
+      try {
+        playSound(soundForSan(c.move(m).san))
+      } catch {
+        /* ignore */
+      }
     }, 600)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -98,6 +105,7 @@ export function PuzzleSolver(props: {
       setFen(mv.fen)
       setLastMove([mv.from, mv.to])
       setStep(nextStep + 1)
+      playSound(soundForSan(mv.san))
     }, 450)
   }
 
@@ -117,15 +125,18 @@ export function PuzzleSolver(props: {
       setLastMove([mv.from, mv.to])
       setHint(false)
       played.current.push({ fen: c.fen(), san: mv.san, uci, from: mv.from, to: mv.to })
+      playSound(soundForSan(mv.san))
       const done = step + 1 >= puzzle.solution.length || c.isCheckmate() || uci !== expected
       if (done) {
         setStatus('solved')
+        later(() => playSound('correct'), 150)
         report(true)
       } else {
         setStatus('play')
         playReply(c.fen(), step + 1)
       }
     } else {
+      playSound('error')
       setStatus('wrong')
       report(false)
       // Show the wrong move briefly, then take it back.
@@ -147,6 +158,7 @@ export function PuzzleSolver(props: {
       later(() => {
         setFen(mv.fen)
         setLastMove([mv.from, mv.to])
+        playSound(soundForSan(mv.san))
       }, 500 * (i + 1))
     })
   }
