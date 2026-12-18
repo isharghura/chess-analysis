@@ -7,7 +7,10 @@ import { useImport } from '../import/importStore'
 import { playSound } from '../theme/sound'
 import { ownerKey } from '../import/owner'
 import { BOARD_THEMES, PIECE_SETS, boardSvg } from '../theme/boards'
-import { DEFAULT_SETTINGS, accountKey, useSettings, type Account } from '../settings'
+import { DEFAULT_SETTINGS, accountKey, otherPlatform, siteName, useSettings, type Account } from '../settings'
+import { AccountForm } from '../components/AccountForm'
+import { track } from '../lib/analytics'
+import { Plus } from 'lucide-react'
 import { deleteMaiaModels, isMaiaCached, useMaiaStatus } from '../maia/client'
 import { MAIA_MODELS, type MaiaModel } from '../maia/models'
 
@@ -320,6 +323,7 @@ function AccountsSettings() {
     for (const a of accounts) out[accountKey(a)] = await db.games.where('owner').equals(ownerKey(a.platform, a.username)).count()
     return out
   }, [accounts])
+  const [adding, setAdding] = useState(false)
   return (
     <Section title="Accounts" note="Removing an account deletes its games, reviews and puzzles from this browser. Nothing changes on chess.com or lichess.">
       {accounts.length === 0 ? (
@@ -330,6 +334,20 @@ function AccountsSettings() {
             <AccountRow key={accountKey(a)} account={a} count={counts?.[accountKey(a)]} />
           ))}
         </ul>
+      )}
+      {adding ? (
+        <AccountForm initialPlatform={otherPlatform(accounts)} autoFocus onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
+      ) : (
+        <button
+          className="btn-ghost"
+          onClick={() => {
+            track('add_account_opened', { from: 'settings' })
+            setAdding(true)
+          }}
+        >
+          <Plus size={14} aria-hidden />
+          Add account
+        </button>
       )}
     </Section>
   )
@@ -355,7 +373,7 @@ function AccountRow({ account, count }: { account: Account; count: number | unde
       <span>
         <span className="font-medium">{account.username}</span>{' '}
         <span className="text-stone-500">
-          {account.platform === 'chesscom' ? 'chess.com' : 'lichess'}
+          {siteName(account.platform)}
           {games && ` · ${games}`}
         </span>
       </span>

@@ -1,14 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { db } from '../db/db'
 import { useImport, type SyncResult } from '../import/importStore'
 import { ownerKey } from '../import/owner'
-import { useSettings, type Account } from '../settings'
+import { accountKey, otherPlatform, siteName, useSettings, type Account } from '../settings'
 import { timeAgo } from '../lib/format'
 import { useIsSaved } from '../import/useIsSaved'
 
-const site = (a: Account) => (a.platform === 'chesscom' ? 'chess.com' : 'lichess')
+const site = (a: Account) => siteName(a.platform)
 
 
 /** Re-render every minute so "5 min ago" stays true. */
@@ -126,5 +127,59 @@ export function SyncStatus() {
       <Progress />
       <Outcome link={false} />
     </>
+  )
+}
+
+/** Your accounts as chips, then "+ Add account". Sits in the Home header so adding one is easy to find. */
+export function AccountChips({ adding, onAdd }: { adding: boolean; onAdd: () => void }) {
+  const accounts = useSettings((s) => s.accounts)
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {accounts.map((a) => (
+        <span key={accountKey(a)} className="chip bg-black/5 font-normal text-stone-500 dark:bg-white/5">
+          <span className="font-medium text-stone-800 dark:text-stone-200">{a.username}</span> · {site(a)}
+        </span>
+      ))}
+      <button
+        type="button"
+        aria-expanded={adding}
+        onClick={onAdd}
+        className={`chip inline-flex items-center gap-1 ring-1 ring-inset transition-colors ${
+          adding
+            ? 'bg-accent text-accent-ink ring-transparent'
+            : 'text-stone-600 ring-black/15 hover:bg-black/5 dark:text-stone-300 dark:ring-white/15 dark:hover:bg-white/5'
+        }`}
+      >
+        <Plus size={12} strokeWidth={2.5} aria-hidden />
+        Add account
+      </button>
+    </div>
+  )
+}
+
+const NUDGE_KEY = 'other-site-nudge-dismissed'
+
+/** "Got a lichess account too?" while all your accounts are on one site, until you add one there or dismiss it. */
+export function OtherSiteNudge({ onAdd }: { onAdd: (p: Account['platform']) => void }) {
+  const accounts = useSettings((s) => s.accounts)
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(NUDGE_KEY) === '1')
+  const other = otherPlatform(accounts)
+  if (!other || dismissed) return null
+  const dismiss = () => {
+    localStorage.setItem(NUDGE_KEY, '1')
+    setDismissed(true)
+  }
+  return (
+    <div className="flex items-center gap-2 text-sm text-stone-500">
+      <span>
+        Got a {siteName(other)} account too?{' '}
+        <button type="button" className="text-accent underline" onClick={() => onAdd(other)}>
+          Add it
+        </button>
+      </span>
+      <button type="button" className="rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/5" aria-label="Dismiss" onClick={dismiss}>
+        <X size={14} aria-hidden />
+      </button>
+    </div>
   )
 }

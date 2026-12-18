@@ -123,3 +123,12 @@ export const useSettings = create<SettingsStore>()(
 )
 
 export const accountKey = (a: Account) => `${a.platform}:${a.username}`
+
+export const siteName = (p: Account['platform']) => (p === 'chesscom' ? 'chess.com' : 'lichess')
+
+/** The site you have no account on yet, when all your accounts are on the other one. */
+export function otherPlatform(accounts: Account[]): Account['platform'] | null {
+  const sites = new Set(accounts.map((a) => a.platform))
+  if (sites.size !== 1) return null
+  return sites.has('chesscom') ? 'lichess' : 'chesscom'
+}

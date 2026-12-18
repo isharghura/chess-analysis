@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { myGames, weeklyReport } from '../stats/weekly'
 import { WeeklyReportCard } from '../components/WeeklyReport'
@@ -7,19 +7,18 @@ import { db, type GameRecord } from '../db/db'
 import { useImport } from '../import/importStore'
 import { gameFromPgn } from '../import/pgn'
 import { loadBook } from '../openings/book'
-import { useSettings, type Account } from '../settings'
+import { otherPlatform, useSettings, type Account } from '../settings'
 import { isFriendGame } from '../import/owner'
 import { GameRow } from '../components/GameRow'
-import { SyncLine } from '../components/AccountSync'
+import { AccountChips, OtherSiteNudge, SyncLine } from '../components/AccountSync'
+import { AccountForm } from '../components/AccountForm'
 import { useAutoSync } from '../import/useAutoSync'
-import { useIsSaved } from '../import/useIsSaved'
 import { useBatch } from '../analysis/batch'
 import { formatDate } from '../lib/format'
 import { track } from '../lib/analytics'
 import { isSeen, useSeen } from '../lib/seen'
 
 const RECENT = 10
-const PLATFORM_KEY = 'home-platform'
 
 export default function Home() {
   const accounts = useSettings((s) => s.accounts)
@@ -47,7 +46,7 @@ function Welcome() {
           browser. Nothing to install, nothing to pay.
         </p>
       </div>
-      <ImportForm />
+      <AccountForm />
       {pgnOpen ? (
         <PgnForm />
       ) : (
@@ -73,8 +72,13 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
     const rows = await db.analyses.bulkGet(ids)
     return new Map(rows.flatMap((a) => (a ? [[a.gameId, a.summary] as const] : [])))
   }, [ids])
-  const [open, setOpen] = useState<'account' | 'pgn' | null>(null)
-  const toggle = (which: 'account' | 'pgn') => setOpen((o) => (o === which ? null : which))
+  // The add-account form opens in the header; `site` is the site it starts on (null: the last one you picked).
+  const [adding, setAdding] = useState<{ site: Account['platform'] | null } | null>(null)
+  const openAdd = (from: 'home' | 'nudge', site: Account['platform'] | null) => {
+    track('add_account_opened', { from })
+    setAdding({ site })
+  }
+  const [pgnOpen, setPgnOpen] = useState(false)
   const days = useMemo(() => groupByDay(games ?? []), [games])
   const syncing = !!imp.running || !!imp.queue
   const seen = useSeen()
@@ -100,6 +104,12 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
             </button>
           )}
         </div>
+        <AccountChips adding={!!adding} onAdd={() => (adding ? setAdding(null) : openAdd('home', otherPlatform(accounts)))} />
+        {adding ? (
+          <AccountForm initialPlatform={adding.site} autoFocus onDone={() => setAdding(null)} onCancel={() => setAdding(null)} />
+        ) : (
+          <OtherSiteNudge onAdd={(site) => openAdd('nudge', site)} />
+        )}
         {days.length > 0 ? (
           <div className="card divide-y divide-black/5 dark:divide-white/5">
             {days.map(({ label, games }) => (
@@ -137,14 +147,7 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
 
       <section className="space-y-3">
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-500">
-          <button
-            type="button"
-            className={`underline ${open === 'account' ? 'text-stone-900 dark:text-stone-100' : ''}`}
-            onClick={() => toggle('account')}
-          >
-            Add an account
-          </button>
-          <button type="button" className={`underline ${open === 'pgn' ? 'text-stone-900 dark:text-stone-100' : ''}`} onClick={() => toggle('pgn')}>
+          <button type="button" className={`underline ${pgnOpen ? 'text-stone-900 dark:text-stone-100' : ''}`} onClick={() => setPgnOpen((o) => !o)}>
             Paste a PGN
           </button>
           {accounts.length > 0 && (
@@ -153,8 +156,7 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
             </Link>
           )}
         </div>
-        {open === 'account' && <ImportForm onDone={() => setOpen(null)} />}
-        {open === 'pgn' && <PgnForm />}
+        {pgnOpen && <PgnForm autoFocus />}
       </section>
     </div>
   )
@@ -176,74 +178,15 @@ function groupByDay(games: GameRecord[]): { label: string; games: GameRecord[] }
   return out
 }
 
-function ImportForm({ onDone }: { onDone?: () => void }) {
-  const imp = useImport()
-  const saved = useIsSaved()
-  const [platform, setPlatformState] = useState<Account['platform']>(() =>
-    localStorage.getItem(PLATFORM_KEY) === 'lichess' ? 'lichess' : 'chesscom',
-  )
-  const setPlatform = (p: Account['platform']) => {
-    setPlatformState(p)
-    localStorage.setItem(PLATFORM_KEY, p)
-  }
-  const [username, setUsername] = useState('')
-
-  const doImport = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!username.trim()) return
-    // Stay here: once the account is saved, Home shows its newest games.
-    const n = await imp.start({ platform, username: username.trim() })
-    if (n !== null) {
-      setUsername('')
-      onDone?.()
-    }
-  }
-
-  return (
-    <form onSubmit={doImport} className="card space-y-4 p-5">
-      <div className="flex gap-2">
-        {(['chesscom', 'lichess'] as const).map((p) => (
-          <button
-            type="button"
-            key={p}
-            onClick={() => setPlatform(p)}
-            className={`btn flex-1 py-2 ${platform === p ? 'bg-accent text-accent-ink' : 'bg-black/5 dark:bg-white/5'}`}
-          >
-            {p === 'chesscom' ? 'chess.com' : 'lichess'}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <input
-          className="input min-w-0 flex-1 text-base"
-          placeholder={`Your ${platform === 'chesscom' ? 'chess.com' : 'lichess'} username`}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-        />
-        <button className="btn-primary py-2.5 px-6 text-base sm:py-1.5" disabled={!!imp.running || !!imp.queue || !username.trim()}>
-          {imp.running && !saved(imp.running) ? 'Importing…' : 'Import games'}
-        </button>
-      </div>
-      {imp.running && imp.progress && !saved(imp.running) && (
-        <div className="flex items-center justify-between text-sm text-stone-500">
-          <span>
-            {imp.progress.phase} · {imp.progress.games} games
-          </span>
-          <button type="button" className="underline" onClick={imp.cancel}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {imp.error && !saved(imp.errorFor) && <div className="text-sm text-red-500">{imp.error}</div>}
-    </form>
-  )
-}
-
-function PgnForm() {
+function PgnForm({ autoFocus = false }: { autoFocus?: boolean }) {
   const navigate = useNavigate()
+  const boxRef = useRef<HTMLTextAreaElement>(null)
+  // Opened from the link at the bottom of Home: bring it on screen (clear of the mobile tab bar), not below the fold.
+  useEffect(() => {
+    if (!autoFocus) return
+    boxRef.current?.closest('.card')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    boxRef.current?.focus({ preventScroll: true })
+  }, [autoFocus])
   const [pgn, setPgn] = useState('')
   const [pgnError, setPgnError] = useState<string | null>(null)
 
@@ -261,8 +204,9 @@ function PgnForm() {
   }
 
   return (
-    <div className="card space-y-3 p-5">
+    <div className="card scroll-mt-20 scroll-mb-[calc(4.5rem+env(safe-area-inset-bottom))] md:scroll-mb-4 space-y-3 p-5">
       <textarea
+        ref={boxRef}
         className="input h-28 w-full font-mono text-xs"
         placeholder={'[Event "..."]\n1. e4 e5 2. Nf3 ...'}
         value={pgn}
