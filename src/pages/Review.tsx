@@ -19,6 +19,7 @@ import { EvalGraph } from '../components/EvalGraph'
 import { HumanMoves } from '../components/HumanMoves'
 import { MoveList } from '../components/MoveList'
 import { MoveStrip } from '../components/MoveStrip'
+import { OpeningName } from '../components/OpeningName'
 import { ReviewSummary } from '../components/ReviewSummary'
 import { LoadingQuip } from '../components/LoadingQuip'
 import { CoachCard, SHOW_BETTER, VERDICT } from '../components/CoachCard'
@@ -624,6 +625,11 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
   ) : null
 
   const whiteWins = useMemo(() => positions.map(whiteWin), [positions])
+  // The opening the shown position is in, side line included.
+  const openingFens = useMemo(
+    () => [...parsed.fens.slice(0, (variation ? variation.basePly : ply) + 1), ...(variation ? variation.moves.slice(0, variation.idx).map((m) => m.fen) : [])],
+    [parsed.fens, variation, ply],
+  )
   const topPlayer = orientation === 'white' ? 'b' : 'w'
   const bottomPlayer = orientation === 'white' ? 'w' : 'b'
 
@@ -652,6 +658,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
         </div>
         <PlayerBar game={game} color={bottomPlayer} clock={clockAt(bottomPlayer)} accuracy={summary?.accuracy[colorName(bottomPlayer)]} />
         <div className="mt-1.5 lg:hidden">
+          <OpeningName fens={openingFens} className="mb-1 px-1" />
           <MoveStrip
             sans={sans}
             reviews={reviews}
@@ -812,6 +819,7 @@ function ReviewView({ game, savedAnalysis }: { game: GameRecord; savedAnalysis: 
             </div>
           )}
 
+          {(tab === 'moves' || (summary && (ply > 0 || variation))) && <OpeningName fens={openingFens} className="hidden lg:block" />}
           {(tab === 'moves' || (summary && (ply > 0 || variation))) && (
             <MoveList
               sans={sans}

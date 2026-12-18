@@ -14,6 +14,7 @@ import { botGameRecord, clockOf, outcomeOf, pickMove, thinkTime, TIME_CONTROLS, 
 import { accountKey, useSettings } from '../settings'
 import { track } from '../lib/analytics'
 import { playSound, soundForSan } from '../theme/sound'
+import { OpeningName } from '../components/OpeningName'
 
 interface Setup {
   botRating: number
@@ -286,6 +287,7 @@ export default function PlayPage() {
                 <div className="text-xs text-stone-500">
                   {TIME_CONTROLS.find((t) => t.id === game.tc)?.label} · you play {game.userColor}
                 </div>
+                <OpeningName fens={game.fens} className="mt-0.5" />
               </div>
             </div>
             {game.outcome && <ResultCard game={game} onReview={() => game.savedId && navigate(`/review/${encodeURIComponent(game.savedId)}`)} />}
