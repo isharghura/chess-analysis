@@ -11,7 +11,9 @@ import { openingStats } from '../stats/compute'
 import { LoadingQuip } from '../components/LoadingQuip'
 import { track } from '../lib/analytics'
 
-type Mode = { kind: 'mine'; filter: 'tactic' | 'drill' | 'due' } | { kind: 'opening'; family: string; color: 'white' | 'black' }
+/** auto = everything ready, reviews first; the others are one kind each. */
+type Filter = 'auto' | 'tactic' | 'drill' | 'due'
+type Mode = { kind: 'mine'; filter: Filter } | { kind: 'opening'; family: string; color: 'white' | 'black' }
 
 /** Next review date after an attempt (simple spaced repetition). */
 function schedule(p: PuzzleRecord, success: boolean): Pick<PuzzleRecord, 'due' | 'streak' | 'lastAttempt'> {
@@ -25,6 +27,16 @@ function schedule(p: PuzzleRecord, success: boolean): Pick<PuzzleRecord, 'due' |
 
 /** In the review queue: attempted before and due again. */
 const isDueReview = (p: PuzzleRecord, now: number) => p.lastAttempt !== undefined && p.due <= now
+
+/** Whether a puzzle is ready to play now in a given queue. */
+function inQueue(p: PuzzleRecord, filter: Filter, now: number) {
+  if (filter === 'due') return isDueReview(p, now)
+  if (filter === 'auto') return isDueReview(p, now) || (p.source === 'mine' && p.due <= now)
+  return p.source === 'mine' && p.kind === filter && p.due <= now
+}
+
+/** Order for "Start training": reviews that are due, then your mistakes, then opening slips; newest first in each. */
+const priority = (p: PuzzleRecord, now: number) => (isDueReview(p, now) ? 0 : p.kind === 'tactic' ? 1 : 2)
 
 /** Elo-style update of the local puzzle rating against a rated puzzle. */
 function updateRating(puzzleRating: number, success: boolean) {
@@ -46,9 +58,16 @@ export default function Puzzles() {
   const puzzles = useLiveQuery(() => db.puzzles.toArray(), [])
   const attempts = useLiveQuery(() => db.puzzleAttempts.count(), [])
 
+  // Counted on every render (cheap), so puzzles found after the page opened count as ready.
   const now = Date.now()
-  const mine = (puzzles ?? []).filter((p) => p.source === 'mine')
-  const due = (puzzles ?? []).filter((p) => isDueReview(p, now))
+  const all = puzzles ?? []
+  const counts = {
+    total: all.filter((p) => p.source === 'mine').length,
+    ready: all.filter((p) => inQueue(p, 'auto', now)).length,
+    tactic: all.filter((p) => inQueue(p, 'tactic', now)).length,
+    drill: all.filter((p) => inQueue(p, 'drill', now)).length,
+    due: all.filter((p) => inQueue(p, 'due', now)).length,
+  }
 
   // Openings to train: most played families per colour, plus the most recent ones.
   const openingChoices = useMemo(() => {
@@ -76,33 +95,28 @@ export default function Puzzles() {
   if (mode) return <Trainer mode={mode} onExit={() => setMode(null)} />
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Puzzles</h1>
-          <p className="text-sm text-stone-500">Train on the positions you got wrong, and on tactics from the openings you play.</p>
-        </div>
-        <div className="flex gap-3">
-          <Stat label="Puzzle rating" value={rating} />
-          <Stat label="Attempts" value={attempts ?? 0} />
-          <Stat label="Due for review" value={due.length} />
-        </div>
+    <div className="mx-auto max-w-3xl space-y-6 p-4">
+      <div className="space-y-1">
+        <h1 className="font-display text-3xl font-semibold">Puzzles</h1>
+        <p className="text-stone-500">Replay the moments you went wrong in your own games, until you get them right.</p>
+        <p className="text-sm text-stone-500">
+          Puzzle rating <b className="text-stone-900 tabular-nums dark:text-stone-100">{rating}</b> · {attempts ?? 0} tried ·{' '}
+          {counts.due} due today
+        </p>
       </div>
 
       <FromMyGames
+        counts={counts}
         myGamesCount={myGames.length}
-        tactics={mine.filter((p) => p.kind === 'tactic').length}
-        drills={mine.filter((p) => p.kind === 'drill').length}
-        due={due.length}
-        onTrain={(filter) => setMode({ kind: 'mine', filter })}
         recentIds={myGames.slice(0, 20).map((g) => g.id)}
+        onTrain={(filter) => setMode({ kind: 'mine', filter })}
       />
 
       <section className="card space-y-3 p-5">
         <div>
-          <h2 className="font-semibold">Your openings</h2>
+          <h2 className="font-display text-lg font-semibold">Practise your openings</h2>
           <p className="text-sm text-stone-500">
-            Puzzles from real games in the openings you play most and most recently, from lichess's public puzzle database.
+            Puzzles from lichess's public puzzle database, in the openings you play. These come from other people's games, not yours.
           </p>
         </div>
         {openingChoices.length === 0 ? (
@@ -124,7 +138,7 @@ export default function Puzzles() {
                   <span className={`h-3 w-3 shrink-0 rounded-sm ring-1 ring-black/30 ${r.color === 'white' ? 'bg-white' : 'bg-stone-800'}`} />
                   <span className="truncate text-sm font-medium">{r.name}</span>
                 </span>
-                <span className="shrink-0 text-xs text-stone-500">{r.games} games</span>
+                <span className="shrink-0 text-xs text-stone-500">as {r.color} · {r.games} {r.games === 1 ? 'game' : 'games'}</span>
               </button>
             ))}
           </div>
@@ -134,52 +148,59 @@ export default function Puzzles() {
   )
 }
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="card px-4 py-2 text-center">
-      <div className="text-xl font-bold tabular-nums">{value}</div>
-      <div className="text-[11px] text-stone-500">{label}</div>
-    </div>
-  )
-}
+type Counts = { total: number; ready: number; tactic: number; drill: number; due: number }
 
-function FromMyGames(props: {
-  myGamesCount: number
-  tactics: number
-  drills: number
-  due: number
-  recentIds: string[]
-  onTrain: (filter: 'tactic' | 'drill' | 'due') => void
-}) {
+const KINDS: { filter: Exclude<Filter, 'auto'>; title: string; note: string }[] = [
+  { filter: 'tactic', title: 'Your mistakes', note: 'Blunders and missed wins. Find the move you should have played.' },
+  { filter: 'drill', title: 'Opening slips', note: 'Where you left the best line early on. Play the stronger opening move.' },
+  { filter: 'due', title: 'Due again today', note: 'Puzzles you missed before, back for another try.' },
+]
+
+function FromMyGames(props: { counts: Counts; myGamesCount: number; recentIds: string[]; onTrain: (filter: Filter) => void }) {
   const batch = useBatch()
   const finder = usePuzzleFinder()
-  const ready = props.tactics + props.drills
+  const { counts } = props
+  const scan = () => usePuzzleFinder.getState().run(props.recentIds)
 
   return (
     <section className="card space-y-4 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="font-semibold">From your games</h2>
-          <p className="text-sm text-stone-500">
-            Positions where you went wrong or missed a chance in your last 20 games, checked by Stockfish. New games are
-            searched automatically after each import.
-          </p>
+      <div>
+        <h2 className="font-display text-lg font-semibold">Train on your mistakes</h2>
+        <ol className="mt-2 list-inside list-decimal space-y-0.5 text-sm text-stone-500">
+          <li>We check your last 20 games with Stockfish for moves that cost you.</li>
+          <li>You get the position back and find the better move.</li>
+          <li>Miss it and it comes back tomorrow. Solve it and it comes back less often.</li>
+        </ol>
+      </div>
+
+      {props.myGamesCount === 0 ? (
+        <div className="rounded-lg bg-black/5 p-4 text-sm dark:bg-white/5">
+          No games yet.{' '}
+          <Link to="/" className="text-accent underline">
+            Import your games
+          </Link>{' '}
+          and puzzles are made from them automatically.
         </div>
-        <div className="flex gap-2">
-          {finder.running && ready > 0 && (
-            <button className="btn-primary" onClick={() => props.onTrain(props.tactics ? 'tactic' : 'drill')}>
-              Start solving ({ready} ready)
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          {counts.ready > 0 && (
+            <button className="btn-primary px-5 py-2.5 text-base" onClick={() => props.onTrain('auto')}>
+              Start training · {counts.ready} {counts.ready === 1 ? 'puzzle' : 'puzzles'}
             </button>
           )}
-          <button
-            className={finder.running && ready > 0 ? 'btn-ghost' : 'btn-primary'}
-            onClick={() => usePuzzleFinder.getState().run(props.recentIds)}
-            disabled={finder.running || props.myGamesCount === 0}
-          >
-            {finder.running ? 'Searching…' : 'Find puzzles in recent games'}
-          </button>
+          {!finder.running && (
+            <button className={counts.ready > 0 ? 'btn-ghost' : 'btn-primary px-5 py-2.5 text-base'} onClick={scan}>
+              {counts.total === 0 ? 'Make puzzles from my last 20 games' : 'Look for new ones'}
+            </button>
+          )}
+          {!finder.running && counts.ready === 0 && (
+            <span className="text-sm text-stone-500">
+              {counts.total === 0 ? 'No puzzles yet.' : "You're all caught up. Puzzles you've solved come back later."}
+            </span>
+          )}
         </div>
-      </div>
+      )}
+
       {finder.running && (
         <div className="space-y-1.5">
           <div className="flex justify-between text-sm text-stone-500">
@@ -188,7 +209,7 @@ function FromMyGames(props: {
               {finder.found > 0 && ` · ${finder.found} new puzzles so far`}
             </span>
             <span className="tabular-nums">
-              {finder.done}/{finder.total} games searched
+              {finder.done}/{finder.total} games
             </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
@@ -198,32 +219,32 @@ function FromMyGames(props: {
         </div>
       )}
       {!finder.running && finder.last && (
-        <div className="text-sm text-accent">
-          {finder.last.found ? `Found ${finder.last.found} new puzzles.` : 'No new puzzles in those games. Nice!'}
+        <div className="text-sm">{finder.last.found ? `Found ${finder.last.found} new puzzles.` : 'No new puzzles in those games. Nice!'}</div>
+      )}
+
+      {counts.total > 0 && (
+        <div>
+          <div className="mb-1 text-sm font-medium">Or practise one kind</div>
+          <ul className="divide-y divide-black/5 dark:divide-white/5">
+            {KINDS.map((k) => (
+              <li key={k.filter}>
+                <button
+                  disabled={counts[k.filter] === 0}
+                  onClick={() => props.onTrain(k.filter)}
+                  className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2.5 text-left enabled:hover:bg-black/5 disabled:opacity-50 dark:enabled:hover:bg-white/5"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-medium">{k.title}</span>
+                    <span className="block text-xs text-stone-500">{k.note}</span>
+                  </span>
+                  <span className="shrink-0 text-sm tabular-nums text-stone-500">{counts[k.filter] || 'none'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
-      <div className="grid gap-2 sm:grid-cols-3">
-        <ModeCard title="Missed tactics" count={props.tactics} note="Mistakes, blunders and missed chances" onClick={() => props.onTrain('tactic')} />
-        <ModeCard title="Opening drill" count={props.drills} note="Where you left the best path in the opening" onClick={() => props.onTrain('drill')} />
-        <ModeCard title="Review queue" count={props.due} note="Puzzles you missed, coming back" onClick={() => props.onTrain('due')} />
-      </div>
     </section>
-  )
-}
-
-function ModeCard(props: { title: string; count: number; note: string; onClick: () => void }) {
-  return (
-    <button
-      disabled={props.count === 0}
-      onClick={props.onClick}
-      className="rounded-lg p-3 text-left ring-1 ring-black/10 enabled:hover:bg-black/5 disabled:opacity-50 dark:ring-white/10 dark:enabled:hover:bg-white/5"
-    >
-      <div className="flex items-baseline justify-between">
-        <span className="font-semibold">{props.title}</span>
-        <span className="text-lg font-bold tabular-nums">{props.count}</span>
-      </div>
-      <div className="text-xs text-stone-500">{props.note}</div>
-    </button>
   )
 }
 
@@ -245,11 +266,8 @@ function Trainer({ mode, onExit }: { mode: Mode; onExit: () => void }) {
       const now = Date.now()
       const all = await db.puzzles.toArray()
       const pool = all
-        .filter((p) => !seen.has(p.id))
-        .filter((p) =>
-          mode.filter === 'due' ? isDueReview(p, now) : p.source === 'mine' && p.kind === mode.filter && p.due <= now,
-        )
-        .sort((a, b) => b.createdAt - a.createdAt)
+        .filter((p) => !seen.has(p.id) && inQueue(p, mode.filter, now))
+        .sort((a, b) => priority(a, now) - priority(b, now) || b.createdAt - a.createdAt)
       const p = pool[0]
       if (!p) {
         setError(count ? 'All done for now. Come back later for reviews.' : 'No puzzles here yet.')
@@ -290,11 +308,9 @@ function Trainer({ mode, onExit }: { mode: Mode; onExit: () => void }) {
   const title =
     mode.kind === 'opening'
       ? `${mode.family} · as ${mode.color}`
-      : mode.filter === 'tactic'
-        ? 'Missed tactics'
-        : mode.filter === 'drill'
-          ? 'Opening drill'
-          : 'Review queue'
+      : mode.filter === 'auto'
+        ? 'Your puzzles'
+        : KINDS.find((k) => k.filter === mode.filter)!.title
 
   return (
     <div className="mx-auto max-w-[1300px] space-y-3 p-3 lg:p-5">
