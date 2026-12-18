@@ -58,6 +58,20 @@ const NO_REVIEWS: MoveReview[] = []
 const PROGRESS_MS = 250
 const RETRY_CLASSES = new Set<MoveClass>(['mistake', 'miss', 'blunder'])
 const SHOW_BETTER = new Set<MoveClass>(['inaccuracy', 'mistake', 'miss', 'blunder', 'good', 'excellent'])
+/** The coach card's headline: "Nf3 is best", "Bxe7 is a blunder". */
+const VERDICT: Record<MoveClass, string> = {
+  brilliant: 'brilliant',
+  great: 'great',
+  best: 'best',
+  excellent: 'excellent',
+  good: 'good',
+  book: 'a book move',
+  forced: 'forced',
+  inaccuracy: 'an inaccuracy',
+  mistake: 'a mistake',
+  miss: 'a miss',
+  blunder: 'a blunder',
+}
 
 export default function ReviewPage() {
   const { id } = useParams()
@@ -780,7 +794,7 @@ function CoachCard({ review }: { review: MoveReview }) {
       <ClassIcon cls={review.cls} size={28} />
       <div className="min-w-0 text-sm">
         <div className="font-semibold" style={{ color: meta.color }}>
-          {review.san} is {meta.label.toLowerCase() === 'miss' ? 'a miss' : meta.label.toLowerCase()}
+          {review.san} is {VERDICT[review.cls]}
         </div>
         <div className="text-stone-600 dark:text-stone-300">{review.coach}</div>
         {quip && <div className="mt-1 text-xs italic text-stone-500">{quip}</div>}
