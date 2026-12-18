@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { db } from '../db/db'
 import { useImport, type SyncResult } from '../import/importStore'
 import { ownerKey } from '../import/owner'
-import { accountKey, useSettings, type Account } from '../settings'
+import { useSettings, type Account } from '../settings'
 import { timeAgo } from '../lib/format'
 import { useIsSaved } from '../import/useIsSaved'
 
@@ -68,61 +68,41 @@ function Outcome({ link = true }: { link?: boolean }) {
   )
 }
 
-/** Your accounts, each with a Refresh button and when it last synced, plus Refresh all. */
-export function AccountSync() {
+/** One quiet line for Home: when your games last synced, a Refresh link, and progress while it runs. */
+export function SyncLine() {
   const accounts = useSettings((s) => s.accounts)
   const imp = useImport()
+  const saved = useIsSaved()
   const busy = !!imp.running || !!imp.queue
   const now = useNow()
-  const synced = useLiveQuery(async () => {
+  // The oldest sync across your accounts: "synced 5 min ago" should hold for all of them.
+  const oldest = useLiveQuery(async () => {
     const rows = await db.sync.bulkGet(accounts.map((a) => ownerKey(a.platform, a.username)))
-    return Object.fromEntries(accounts.map((a, i) => [accountKey(a), rows[i]?.lastSync]))
+    return rows.some((r) => !r) ? null : Math.min(...rows.map((r) => r!.lastSync))
   }, [accounts])
 
   if (accounts.length === 0) return null
+  const error = !busy && imp.error && saved(imp.errorFor) ? imp.error : null
+  const fresh = !busy && imp.lastSync && imp.lastSync.newGames > 0 ? imp.lastSync.newGames : 0
 
   return (
-    <section className="card space-y-3 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-lg font-semibold">Your accounts</h2>
-          <p className="text-sm text-stone-500">Just played? Refresh to pull in your newest games.</p>
-        </div>
-        {accounts.length > 1 && (
-          <button className="btn-primary px-4 py-2" disabled={busy} onClick={() => imp.syncAll()}>
-            {imp.queue ? 'Refreshing…' : 'Refresh all accounts'}
+    <div className="space-y-1 text-sm text-stone-500">
+      {busy && imp.running && saved(imp.running) ? (
+        <Progress />
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-1.5">
+          <span>
+            {oldest ? `Synced ${timeAgo(oldest, now)}` : 'Not synced yet'}
+            {fresh > 0 && ` · ${fresh} new ${fresh === 1 ? 'game' : 'games'}`}
+          </span>
+          <span aria-hidden>·</span>
+          <button type="button" className="underline hover:text-stone-900 dark:hover:text-stone-100" disabled={busy} onClick={() => imp.syncAll()}>
+            Refresh
           </button>
-        )}
-      </div>
-      <ul className="divide-y divide-black/5 dark:divide-white/5">
-        {accounts.map((a) => {
-          const at = synced?.[accountKey(a)]
-          const thisOne = imp.running?.platform === a.platform && imp.running.username === a.username && !imp.running.friend
-          return (
-            <li key={accountKey(a)} className="flex items-center justify-between gap-3 py-2.5">
-              <div className="min-w-0">
-                <div className="truncate font-medium">{a.username}</div>
-                <div className="text-xs text-stone-500">
-                  {site(a)} · {thisOne ? 'refreshing…' : at ? `synced ${timeAgo(at, now)}` : 'not synced yet'}
-                </div>
-              </div>
-              <button
-                className={accounts.length > 1 ? 'btn-ghost shrink-0' : 'btn-primary shrink-0 px-4 py-2'}
-                disabled={busy}
-                onClick={() => imp.start(a)}
-              >
-                {thisOne ? 'Refreshing…' : 'Refresh'}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-      <Progress />
-      <Outcome />
-      <Link to="/settings" className="inline-block text-sm text-stone-500 underline">
-        Manage accounts
-      </Link>
-    </section>
+        </div>
+      )}
+      {error && <div className="text-red-500">{error}</div>}
+    </div>
   )
 }
 
