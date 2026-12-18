@@ -327,7 +327,7 @@ function PuzzleAnalysis(props: {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="mx-auto flex w-full gap-2" style={{ maxWidth: 'min(100%, calc(100dvh - 140px))' }}>
+      <div className="mx-auto flex w-full gap-[3px] sm:gap-2" style={{ maxWidth: 'min(100%, calc(100dvh - 140px))' }}>
         {liveOn && (
           <div className="flex">
             <EvalBar score={live.lines[0]} orientation={orientation} />

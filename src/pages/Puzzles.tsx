@@ -297,7 +297,7 @@ function Trainer({ mode, onExit }: { mode: Mode; onExit: () => void }) {
           : 'Review queue'
 
   return (
-    <div className="mx-auto max-w-[1300px] space-y-3 p-3 lg:p-5">
+    <div className="mx-auto max-w-[1300px] space-y-3 px-1.5 py-3 sm:p-3 lg:p-5">
       <div className="flex items-center gap-3">
         <button className="btn-ghost" onClick={onExit}>
           ← Puzzles
