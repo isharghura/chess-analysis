@@ -67,7 +67,11 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
   const active = useBatch((s) => s.active)
   const queued = useBatch((s) => s.queue)
   const ids = useMemo(() => (games ?? []).map((g) => g.id), [games])
-  const analysed = useLiveQuery(async () => new Set(await db.analyses.where('gameId').anyOf(ids).primaryKeys()), [ids])
+  // Only the summaries: whole reviews carry every position's evals.
+  const summaries = useLiveQuery(async () => {
+    const rows = await db.analyses.bulkGet(ids)
+    return new Map(rows.flatMap((a) => (a ? [[a.gameId, a.summary] as const] : [])))
+  }, [ids])
   const [open, setOpen] = useState<'account' | 'pgn' | null>(null)
   const toggle = (which: 'account' | 'pgn') => setOpen((o) => (o === which ? null : which))
   const days = useMemo(() => groupByDay(games ?? []), [games])
@@ -95,7 +99,7 @@ function Returning({ games }: { games: GameRecord[] | undefined }) {
                     <GameRow
                       key={g.id}
                       game={g}
-                      analysed={analysed?.has(g.id)}
+                      summary={summaries?.get(g.id)}
                       reviewing={active.includes(g.id) || queued.includes(g.id)}
                     />
                   ))}

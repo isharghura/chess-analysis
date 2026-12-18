@@ -96,9 +96,12 @@ async function recentGameIds(limit: number): Promise<string[]> {
   return ids
 }
 
-/** Look for puzzles in your 20 newest games now. */
+/** Phones review only your 5 newest games in the background, to spare the battery. */
+const recentLimit = () => (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 5 : 20)
+
+/** Look for puzzles in your newest games now (20, or 5 on phones), reviewing any that need it first. */
 export async function findRecentPuzzles() {
-  return usePuzzleFinder.getState().run(await recentGameIds(20))
+  return usePuzzleFinder.getState().run(await recentGameIds(recentLimit()))
 }
 
 /**
