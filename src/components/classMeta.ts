@@ -50,7 +50,7 @@ export const CLASS_META: Record<MoveClass, ClassMeta> = {
   },
   excellent: {
     label: 'Excellent',
-    color: '#3f8c63',
+    color: '#76a03a',
     ink: 'var(--ink-excellent)',
     glyph: [
       { d: 'M2.6 12.4l3.6 3.7 6.4-8.1', stroke: 3.1 },

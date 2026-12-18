@@ -16,7 +16,7 @@
   --color-brilliant: #2a9486;
   --color-great: #4a759a;
   --color-best: #76a03a;
-  --color-excellent: #3f8c63;
+  --color-excellent: #76a03a;
   --color-good: #7f8a57;
   --color-book: #8a6545;
   --color-forced: #857c71;
@@ -201,7 +201,7 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --ink-brilliant: #237c70;
   --ink-great: #497498;
   --ink-best: #59792c;
-  --ink-excellent: #387c58;
+  --ink-excellent: #59792c;
   --ink-good: #6b7449;
   --ink-book: #8a6545;
   --ink-forced: #776f65;
@@ -226,7 +226,7 @@ cg-board square.hint { background-color: rgba(60, 140, 220, 0.45); }
   --ink-brilliant: #2a9486;
   --ink-great: #5c8ab1;
   --ink-best: #76a03a;
-  --ink-excellent: #439569;
+  --ink-excellent: #76a03a;
   --ink-good: #7f8a57;
   --ink-book: #aa7d55;
   --ink-forced: #8d8479;
