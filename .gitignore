@@ -34,3 +34,4 @@ src/openings/book.json
 
 # Classification benchmark: downloaded data and cached evals
 .bench-cache/
+__pycache__/

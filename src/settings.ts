@@ -28,6 +28,9 @@ export interface Settings {
   coordinates: boolean
   animationMs: number
   uiTheme: 'dark' | 'light'
+  /** Move and game sounds. */
+  sound: boolean
+  volume: number
   showBestArrow: boolean
   importLimit: number
   /** Optional lichess personal API token (no scopes needed), kept in this browser only. */
@@ -60,6 +63,8 @@ export const DEFAULT_SETTINGS: Settings = {
   coordinates: true,
   animationMs: 200,
   uiTheme: 'dark',
+  sound: true,
+  volume: 0.7,
   showBestArrow: true,
   importLimit: 2000,
   lichessToken: '',
@@ -99,14 +104,16 @@ export const useSettings = create<SettingsStore>()(
     }),
     {
       name: 'chess-analysis-settings',
-      version: 7,
+      version: 8,
       // v2 added `friends`. v6 removed sound: drop the old sound settings.
       // v7 removed achievements: drop the pop-up setting.
+      // v8 brought sound back (Eloholic's own set), on by default.
       migrate: (state) => {
         const s = { ...(state as Record<string, unknown>) }
         s.friends ??= []
         delete s.soundSet
-        delete s.volume
+        s.sound ??= DEFAULT_SETTINGS.sound
+        s.volume ??= DEFAULT_SETTINGS.volume
         delete s.achievementPopups
         localStorage.removeItem('achievements-seen')
         return s as unknown as SettingsStore

@@ -43,3 +43,7 @@ Win-probability and accuracy formulas follow [lichess](https://github.com/liches
 | rhosgfx | RhosGFX | CC0 1.0 |
 
 Piece sets that lila lists under non-commercial or "freeware" terms are deliberately not included.
+
+## Sounds (`public/sounds`)
+
+Eloholic's own: synthesized from scratch by [`scripts/sounds/generate.py`](scripts/sounds/generate.py), with no samples or recordings, and covered by this repository's license. Wooden knocks for moves, captures and castling; short marimba notes for check, promotion, game start and game end; a wooden clock tick for low time. Run `python3 scripts/sounds/generate.py` (needs ffmpeg with libmp3lame) to rebuild them.

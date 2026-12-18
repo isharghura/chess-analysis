@@ -7,6 +7,7 @@ import { useAutoPuzzles, usePuzzleFinder } from './puzzles/find'
 import Home from './pages/Home'
 import { useSettings } from './settings'
 import { applyBoardStyle } from './theme/boards'
+import { unlockAudio } from './theme/sound'
 import { CoachAppLink } from './coach/AppLink'
 
 const Review = lazy(() => import('./pages/Review'))
@@ -138,6 +139,21 @@ export default function App() {
     // The phone's status bar and browser chrome follow the page background.
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', uiTheme === 'dark' ? '#1f1e1c' : '#f5f5f4')
   }, [uiTheme])
+  useEffect(() => {
+    // Browsers keep audio suspended until the first gesture; unlock it there so the first move isn't silent.
+    const once = () => {
+      unlockAudio()
+      window.removeEventListener('pointerdown', once)
+      window.removeEventListener('keydown', once)
+    }
+    window.addEventListener('pointerdown', once)
+    window.addEventListener('keydown', once)
+    return () => {
+      window.removeEventListener('pointerdown', once)
+      window.removeEventListener('keydown', once)
+    }
+  }, [])
+
   return (
     <BrowserRouter>
       <CoachAppLink />
