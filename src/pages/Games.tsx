@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GameRow } from '../components/GameRow'
+import { RefreshAllButton, SyncStatus } from '../components/AccountSync'
 import { isFriendGame } from '../import/owner'
 import { db, type TimeClass } from '../db/db'
 
@@ -34,7 +35,11 @@ export default function Games() {
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto w-full text-2xl font-bold sm:w-auto">Games</h1>
+        <h1 className="mr-auto text-2xl font-bold">Games</h1>
+        <div className="sm:order-last">
+          <RefreshAllButton />
+        </div>
+        <div className="w-full sm:hidden" />
         <input className="input order-last w-full sm:order-none sm:w-56" placeholder="Search player or opening" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select className="input flex-1 sm:flex-none" value={timeClass} onChange={(e) => setTimeClass(e.target.value as TimeClass | 'all')}>
           {['all', 'bullet', 'blitz', 'rapid', 'classical', 'daily'].map((t) => (
@@ -50,6 +55,7 @@ export default function Games() {
           <option value="draw">Draws</option>
         </select>
       </div>
+      <SyncStatus />
       {games.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">
           No games yet.{' '}

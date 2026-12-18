@@ -10,11 +10,14 @@ import { loadBook } from '../openings/book'
 import { useSettings, type Account } from '../settings'
 import { isFriendGame } from '../import/owner'
 import { GameRow } from '../components/GameRow'
+import { AccountSync } from '../components/AccountSync'
+import { useIsSaved } from '../import/useIsSaved'
 import { track } from '../lib/analytics'
 
 export default function Home() {
   const navigate = useNavigate()
   const accounts = useSettings((s) => s.accounts)
+  const saved = useIsSaved()
   const imp = useImport()
   const [platform, setPlatform] = useState<Account['platform']>('chesscom')
   const [username, setUsername] = useState('')
@@ -52,9 +55,12 @@ export default function Home() {
         </p>
       </div>
 
+      <AccountSync />
+
       <HomeWeek />
 
       <form onSubmit={doImport} className="card space-y-4 p-5">
+        {accounts.length > 0 && <h2 className="font-display text-lg font-semibold">Add another account</h2>}
         <div className="flex gap-2">
           {(['chesscom', 'lichess'] as const).map((p) => (
             <button
@@ -81,7 +87,7 @@ export default function Home() {
             {imp.running ? 'Importing…' : 'Import games'}
           </button>
         </div>
-        {imp.running && imp.progress && (
+        {imp.running && imp.progress && !saved(imp.running) && (
           <div className="flex items-center justify-between text-sm text-stone-500">
             <span>
               {imp.progress.phase} · {imp.progress.games} games
@@ -91,27 +97,7 @@ export default function Home() {
             </button>
           </div>
         )}
-        {imp.error && <div className="text-sm text-red-500">{imp.error}</div>}
-        {accounts.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-stone-500">Your accounts:</span>
-            {accounts.map((a) => (
-              <button
-                type="button"
-                key={`${a.platform}:${a.username}`}
-                className="chip bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
-                title="Sync new games"
-                onClick={() => imp.start(a)}
-                disabled={!!imp.running}
-              >
-                ↻ {a.username} <span className="text-stone-500">({a.platform === 'chesscom' ? 'chess.com' : 'lichess'})</span>
-              </button>
-            ))}
-            <Link to="/settings" className="text-stone-500 underline">
-              Manage
-            </Link>
-          </div>
-        )}
+        {imp.error && !saved(imp.errorFor) && <div className="text-sm text-red-500">{imp.error}</div>}
       </form>
 
       <div className="card space-y-3 p-5">
