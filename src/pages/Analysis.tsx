@@ -3,7 +3,8 @@ import { ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } f
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { gameAccuracy } from '../analysis/accuracy'
-import { useLineReview } from '../analysis/lineReview'
+import { useTreeReview } from '../analysis/lineReview'
+import { addLine, deleteMove, lineThrough, newTree, onMainLine, parentOf, parseTree, pathTo, promote, ROOT, serializeTree, type MoveTree } from '../analysis/moveTree'
 import { whiteWin } from '../analysis/winChance'
 import type { MoveReview } from '../analysis/types'
 import { Board, type Promotion } from '../components/board/Board'
@@ -12,8 +13,8 @@ import { classBadgeSvg } from '../components/classMeta'
 import { EngineLines } from '../components/EngineLines'
 import { EvalBar } from '../components/EvalBar'
 import { EvalGraph } from '../components/EvalGraph'
-import { MoveList } from '../components/MoveList'
 import { MoveStrip } from '../components/MoveStrip'
+import { MoveTreeView } from '../components/MoveTreeView'
 import { NavButton } from '../components/NavButton'
 import { useLiveAnalysis } from '../engine/manager'
 import { legalDests, moveToUci, parseUci, START_FEN } from '../lib/chess'
@@ -23,29 +24,6 @@ import { useSettings } from '../settings'
 import { playSound, soundForSan } from '../theme/sound'
 import type { DrawShape } from '@lichess-org/chessground/draw'
 import type { Key } from '@lichess-org/chessground/types'
-
-interface LineMove {
-  uci: string
-  san: string
-  fen: string
-  from: string
-  to: string
-}
-
-/** Play `ucis` from `fen`, stopping at the first move that isn't legal. */
-function playLine(fen: string, ucis: string[]): LineMove[] {
-  const c = new Chess(fen)
-  const out: LineMove[] = []
-  for (const u of ucis) {
-    try {
-      const mv = c.move(parseUci(u))
-      out.push({ uci: u, san: mv.san, fen: c.fen(), from: mv.from, to: mv.to })
-    } catch {
-      break
-    }
-  }
-  return out
-}
 
 function validFen(fen: string): boolean {
   try {
@@ -74,17 +52,19 @@ function parsePasted(text: string): { fen: string; ucis: string[] } | null {
 
 /**
  * A free board: set up any position, play moves for both sides, and each move is
- * graded the way a reviewed game's moves are. The position and moves live in the
- * URL, so a refresh keeps them and the link can be shared.
+ * graded the way a reviewed game's moves are. A move played where another already
+ * follows starts a side branch. The position and moves live in the URL, so a
+ * refresh keeps them and the link can be shared.
  */
 export default function AnalysisPage() {
   const [search, setSearch] = useSearchParams()
-  const [startFen, setStartFen] = useState(() => {
+  const [tree, setTree] = useState<MoveTree>(() => {
     const f = search.get('fen')
-    return f && validFen(f) ? f : START_FEN
+    return parseTree(f && validFen(f) ? f : START_FEN, search.get('moves') ?? '')
   })
-  const [moves, setMoves] = useState<LineMove[]>(() => playLine(startFen, (search.get('moves') ?? '').split(/[ ,]+/).filter(Boolean)))
-  const [ply, setPly] = useState(() => moves.length)
+  const startFen = tree.startFen
+  // The node on the board; it starts at the end of the main line.
+  const [current, setCurrent] = useState(() => lineThrough(tree, ROOT).at(-1) ?? ROOT)
   const [orientation, setOrientation] = useState<'white' | 'black'>(() =>
     search.get('o') === 'b' ? 'black' : search.get('o') === 'w' ? 'white' : startFen.split(' ')[1] === 'b' ? 'black' : 'white',
   )
@@ -97,45 +77,58 @@ export default function AnalysisPage() {
   useEffect(() => {
     const next = new URLSearchParams()
     if (startFen !== START_FEN) next.set('fen', startFen)
-    if (moves.length) next.set('moves', moves.map((m) => m.uci).join(','))
+    const moves = serializeTree(tree)
+    if (moves) next.set('moves', moves)
     if (orientation === 'black') next.set('o', 'b')
     if (next.toString() !== search.toString()) setSearch(next, { replace: true })
-  }, [startFen, moves, orientation, search, setSearch])
+  }, [tree, startFen, orientation, search, setSearch])
 
-  const ucis = useMemo(() => moves.map((m) => m.uci), [moves])
-  const { reviews, positions } = useLineReview(startFen, ucis)
+  const { reviews, evalOf } = useTreeReview(tree)
 
-  const fen = ply === 0 ? startFen : moves[ply - 1].fen
-  const shownMove = ply > 0 ? moves[ply - 1] : null
-  const review = ply > 0 ? reviews[ply - 1] : undefined
+  const node = tree.nodes.get(current)!
+  const fen = node.fen
+  const shownMove = current === ROOT ? null : node
+  const review = reviews.get(current)
   const chess = useMemo(() => new Chess(fen), [fen])
   const live = useLiveAnalysis(fen, liveOn)
-  const storedEval = positions[ply]
+  const storedEval = evalOf(fen)
   const barScore = live.lines[0] ?? storedEval?.lines[0]
 
-  // ---- Navigation ----
-  const goto = useCallback(
-    (p: number, sound = true) => {
-      const target = Math.max(0, Math.min(moves.length, p))
-      setPly(target)
-      if (sound && target > 0 && target !== ply) playSound(soundForSan(moves[target - 1].san))
-    },
-    [moves, ply],
-  )
-  const step = useCallback((dir: 1 | -1) => goto(ply + dir), [goto, ply])
+  // The line through the current move, as the strip, graph and accuracy show it.
+  const line = useMemo(() => lineThrough(tree, current), [tree, current])
+  const ply = pathTo(current).length
 
-  /** Play moves from the current position: they replace whatever followed it. */
-  const extend = useCallback(
-    (line: string[]) => {
-      // Following the line already there just steps forward.
-      if (line.length === 1 && moves[ply]?.uci === line[0]) return goto(ply + 1)
-      const added = playLine(fen, line)
-      if (added.length === 0) return
-      setMoves([...moves.slice(0, ply), ...added])
-      setPly(ply + 1)
-      playSound(soundForSan(added[0].san))
+  // ---- Navigation ----
+  const select = useCallback(
+    (id: string) => {
+      const n = tree.nodes.get(id)
+      if (!n) return
+      // Stepping forward one move plays its sound.
+      if (id !== ROOT && parentOf(id) === current) playSound(soundForSan(n.san))
+      setCurrent(id)
     },
-    [moves, ply, fen, goto],
+    [tree, current],
+  )
+  const goto = useCallback((p: number) => select(p <= 0 ? ROOT : line[Math.min(p, line.length) - 1]), [select, line])
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      if (dir === -1) return current !== ROOT && setCurrent(parentOf(current))
+      const next = node.children[0]
+      if (next) select(next)
+    },
+    [current, node, select],
+  )
+
+  /** Play moves from the current position. A move already there is followed; a new one starts a branch. */
+  const extend = useCallback(
+    (ucis: string[]) => {
+      const { tree: next, ids } = addLine(tree, current, ucis)
+      if (ids.length === 0) return
+      setTree(next)
+      setCurrent(ids[0])
+      playSound(soundForSan(next.nodes.get(ids[0])!.san))
+    },
+    [tree, current],
   )
 
   const onMove = (from: string, to: string, promotion?: Promotion) => {
@@ -156,7 +149,7 @@ export default function AnalysisPage() {
       if (e.key === 'ArrowRight') step(1)
       else if (e.key === 'ArrowLeft') step(-1)
       else if (e.key === 'ArrowUp' || e.key === 'Home') goto(0)
-      else if (e.key === 'ArrowDown' || e.key === 'End') goto(moves.length)
+      else if (e.key === 'ArrowDown' || e.key === 'End') goto(line.length)
       else if (e.key === 'f') setOrientation((o) => (o === 'white' ? 'black' : 'white'))
       else if (e.key === ' ' && live.lines[0]) extend([live.lines[0].pv[0]])
       else return
@@ -171,17 +164,19 @@ export default function AnalysisPage() {
     if (!got) return setPasteError(true)
     setPasteError(false)
     setPaste('')
-    setStartFen(got.fen)
-    const line = playLine(got.fen, got.ucis)
-    setMoves(line)
-    setPly(line.length)
-    setOrientation(got.fen.split(' ')[1] === 'b' && line.length === 0 ? 'black' : 'white')
+    const t = addLine(newTree(got.fen), ROOT, got.ucis)
+    setTree(t.tree)
+    setCurrent(t.ids.at(-1) ?? ROOT)
+    setOrientation(got.fen.split(' ')[1] === 'b' && t.ids.length === 0 ? 'black' : 'white')
   }
   const reset = () => {
-    setStartFen(START_FEN)
-    setMoves([])
-    setPly(0)
+    setTree(newTree(START_FEN))
+    setCurrent(ROOT)
     setOrientation('white')
+  }
+  const remove = () => {
+    setTree(deleteMove(tree, current))
+    setCurrent(parentOf(current))
   }
 
   // ---- Board decorations ----
@@ -203,21 +198,24 @@ export default function AnalysisPage() {
   }
   const dests = useMemo(() => (chess.isGameOver() ? undefined : legalDests(chess)), [chess])
 
-  // ---- Grades ----
-  const sans = useMemo(() => moves.map((m) => m.san), [moves])
+  // ---- Grades, along the current line ----
+  const sans = useMemo(() => line.map((id) => tree.nodes.get(id)!.san), [tree, line])
+  const lineReviews = useMemo(() => line.map((id) => reviews.get(id)), [line, reviews])
   const startsWithBlack = startFen.split(' ')[1] === 'b'
   // The eval graph runs as far as the positions evaluated so far.
   const whiteWins = useMemo(() => {
     const out: number[] = []
-    for (const p of positions) {
-      if (!p) break
-      out.push(whiteWin(p))
+    for (const f of [startFen, ...line.map((id) => tree.nodes.get(id)!.fen)]) {
+      const e = evalOf(f)
+      if (!e) break
+      out.push(whiteWin(e))
     }
     return out
-  }, [positions])
-  const allGraded = moves.length > 0 && reviews.every(Boolean)
+  }, [startFen, line, tree, evalOf])
+  const allGraded = line.length > 0 && lineReviews.every(Boolean)
   const accuracy = allGraded ? gameAccuracy(whiteWins, !startsWithBlack) : null
   const pending = shownMove && !review
+  const hasMoves = node.children.length > 0 || current !== ROOT
 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-4 px-1.5 py-3 sm:p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:p-5">
@@ -243,16 +241,16 @@ export default function AnalysisPage() {
           </div>
         </div>
         <SideBar color={orientation} accuracy={accuracy} />
-        {moves.length > 0 && (
+        {hasMoves && (
           <div className="mt-1.5 lg:hidden">
-            <MoveStrip sans={sans} reviews={reviews} ply={ply} startsWithBlack={startsWithBlack} onSelect={goto} />
+            <MoveStrip sans={sans} reviews={lineReviews} ply={ply} startsWithBlack={startsWithBlack} onSelect={goto} />
           </div>
         )}
         <div className="mt-2 flex items-center justify-center gap-1 lg:mt-3">
           <NavButton icon={ChevronsLeft} title="Start (↑)" onClick={() => goto(0)} />
           <NavButton icon={ChevronLeft} title="Back (←)" onClick={() => step(-1)} repeat />
           <NavButton icon={ChevronRight} title="Forward (→)" onClick={() => step(1)} repeat />
-          <NavButton icon={ChevronsRight} title="End (↓)" onClick={() => goto(moves.length)} />
+          <NavButton icon={ChevronsRight} title="End (↓)" onClick={() => goto(line.length)} />
           <NavButton icon={ArrowUpDown} title="Flip board (f)" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} />
         </div>
         <div className="mt-3 lg:hidden">
@@ -270,16 +268,28 @@ export default function AnalysisPage() {
         </div>
 
         <div className="no-scrollbar flex-1 space-y-4 overflow-y-auto p-4">
-          {moves.length === 0 && (
+          {!hasMoves && (
             <p className="text-sm text-stone-500">
-              Play moves for either side and each one gets graded, the same way a reviewed game is. Or paste a position or a game below.
+              Play moves for either side and each one gets graded, the same way a reviewed game is. Go back and play another move to start a side branch. Or paste a position or a game below.
             </p>
           )}
-          {whiteWins.length > 1 && <EvalGraph whiteWin={whiteWins} moves={reviews.filter(Boolean) as MoveReview[]} ply={ply} onSelect={goto} />}
+          {whiteWins.length > 1 && <EvalGraph whiteWin={whiteWins} moves={lineReviews.filter(Boolean) as MoveReview[]} ply={ply} onSelect={goto} />}
           <div className="hidden lg:block">
             <Verdict review={review} pending={!!pending} />
           </div>
-          {moves.length > 0 && <MoveList sans={sans} reviews={reviews} ply={ply} startsWithBlack={startsWithBlack} onSelect={goto} />}
+          {hasMoves && <MoveTreeView tree={tree} current={current} reviews={reviews} onSelect={select} />}
+          {current !== ROOT && (
+            <div className="flex gap-2">
+              {!onMainLine(tree, current) && (
+                <button className="btn-ghost flex-1" onClick={() => setTree(promote(tree, current))}>
+                  Make main line
+                </button>
+              )}
+              <button className="btn-ghost flex-1" onClick={remove}>
+                Delete from here
+              </button>
+            </div>
+          )}
 
           <div className="space-y-2">
             <textarea
