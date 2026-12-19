@@ -1,5 +1,5 @@
-// Cloudflare Pages Function: same-origin proxy for chess.com's public game archives.
-const ALLOWED = /^player\/[A-Za-z0-9_-]{1,40}\/games\/(archives|\d{4}\/\d{2})$/
+// Cloudflare Pages Function: same-origin proxy for chess.com's public game archives and player profiles.
+const ALLOWED = /^player\/[A-Za-z0-9_-]{1,40}(\/games\/(archives|\d{4}\/\d{2}))?$/
 
 export const onRequestGet = async ({ params }: { params: { path?: string[] } }) => {
   const path = (params.path ?? []).join('/')

@@ -32,7 +32,7 @@ interface ChesscomGame {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Fetch from chess.com directly, falling back to our same-origin proxy if the browser blocks it. */
-async function fetchChesscom(url: string, signal?: AbortSignal): Promise<Response> {
+export async function fetchChesscom(url: string, signal?: AbortSignal): Promise<Response> {
   const proxied = () => fetch(url.replace(API, PROXY), { signal })
   if (useProxy) return proxied()
   try {

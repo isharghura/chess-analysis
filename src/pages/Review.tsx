@@ -33,6 +33,7 @@ import { useLiveAnalysis } from '../engine/manager'
 import { getFullPool, getPool, releaseFullPool } from '../engine/pool'
 import type { PositionEval } from '../engine/types'
 import { parseClocks } from '../import/pgn'
+import { playerProfile, type PlayerProfile } from '../import/profiles'
 import { colorName, legalDests, moveToUci, parseUci, uciLineToSan } from '../lib/chess'
 import { formatEval, pct } from '../lib/format'
 import { useSwipe } from '../lib/swipe'
@@ -898,16 +899,51 @@ function formatClock(s: number) {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}${tenths}`
 }
 
+function usePlayerProfile(platform: GameRecord['platform'], name: string): PlayerProfile {
+  const [profile, setProfile] = useState<{ key: string; profile: PlayerProfile } | null>(null)
+  const key = `${platform}:${name}`
+  useEffect(() => {
+    let live = true
+    playerProfile(platform, name).then((p) => live && setProfile({ key, profile: p }))
+    return () => {
+      live = false
+    }
+  }, [platform, name, key])
+  return profile?.key === key ? profile.profile : {}
+}
+
 function PlayerBar(props: { game: GameRecord; color: 'w' | 'b'; clock: number | null; accuracy?: number | null }) {
   const p = props.color === 'w' ? props.game.white : props.game.black
   const isUser = props.game.userColor === colorName(props.color)
   // Only with a listed rating: without one it's a range too wide for this bar (the summary has it).
   const rating = props.accuracy != null && p.rating ? gameRating(props.accuracy, p.rating) : null
+  const profile = usePlayerProfile(props.game.platform, p.name)
+  const [failedAvatar, setFailedAvatar] = useState<string>()
+  const swatch = props.color === 'w' ? 'bg-white' : 'bg-stone-800'
   return (
     <div className="flex items-center justify-between gap-2 px-1 text-sm">
       <div className="flex min-w-0 items-center gap-2">
-        <span className={`h-4 w-4 shrink-0 rounded-sm ring-1 ring-black/20 ${props.color === 'w' ? 'bg-white' : 'bg-stone-800'}`} />
+        {/* Same size with or without a picture, so the bar doesn't jump when the profile arrives. */}
+        {profile.avatar && profile.avatar !== failedAvatar ? (
+          <img
+            src={profile.avatar}
+            alt=""
+            crossOrigin="anonymous"
+            className={`h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-black/20 ${swatch}`}
+            onError={() => setFailedAvatar(profile.avatar)}
+          />
+        ) : (
+          <span className={`h-7 w-7 shrink-0 rounded-md ring-1 ring-black/20 ${swatch}`} />
+        )}
         <span className={`truncate font-semibold ${isUser ? 'text-accent' : ''}`}>{p.name}</span>
+        {profile.flag && (
+          <img
+            src={`/flags/${profile.flag}.svg`}
+            alt={profile.country}
+            title={profile.country}
+            className="h-3.5 w-[21px] shrink-0 rounded-[2px] object-cover ring-1 ring-black/10"
+          />
+        )}
         {p.rating && <span className="text-stone-500">({p.rating})</span>}
         {props.accuracy != null && <span className="chip bg-black/5 dark:bg-white/10">{pct(props.accuracy)}%</span>}
         {rating && (
